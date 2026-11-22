@@ -1,0 +1,12 @@
+# Fins de ligne LF partout : les scripts tournent aussi dans des conteneurs Linux
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Fichiers binaires
+*.png  binary
+*.jpg  binary
+*.tif  binary
+*.qgz  binary
+*.dump binary
+*.pbf  binary
+*.zip  binary
