@@ -1,0 +1,29 @@
+# Secrets : seul .env.example est versionné
+.env
+
+# Données téléchargées ou générées (tracées dans donnees/SOURCES.md)
+donnees/*
+!donnees/SOURCES.md
+!donnees/casernes_complement.csv
+
+# Sauvegardes de la base
+sauvegardes/
+*.dump
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Jupyter et Spark
+.ipynb_checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# QGIS (fichiers temporaires)
+*.qgz~
+*.qgs~
+qgis/*.qgd

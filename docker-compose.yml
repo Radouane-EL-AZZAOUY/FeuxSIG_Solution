@@ -1,0 +1,97 @@
+# FeuxSIG — services Docker. Tous les réglages viennent de .env (voir .env.example).
+#   docker compose up -d                          base PostGIS seule
+#   docker compose --profile temps-reel up -d     + Kafka et création du topic (It5)
+#   docker compose --profile bigdata up -d        + Spark, Sedona et JupyterLab (It4)
+#   docker compose run --rm gdal <commande>       outils GDAL à la demande (imports)
+name: feuxsig
+
+# Connexion libpq partagée par les services clients de la base (DRY)
+x-connexion-pg: &connexion-pg
+  PGHOST: db
+  PGPORT: 5432
+  PGDATABASE: ${POSTGRES_DB:-feuxsig}
+  PGUSER: ${POSTGRES_USER:-feuxsig}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-feuxsig}
+      POSTGRES_USER: ${POSTGRES_USER:-feuxsig}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+    ports: ['${POSTGRES_PORT:-5432}:5432']
+    shm_size: 512mb                       # requêtes parallèles et gros tris
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql:/sql:ro                     # scripts SQL, exécutés par scripts/lib/commun.sh
+      - ./donnees:/donnees:ro             # CSV et rasters lus par \copy et raster2pgsql
+      - ./sauvegardes:/sauvegardes        # dumps pg_dump / pg_restore
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  gdal:                                   # ogr2ogr, gdalwarp, gdalbuildvrt : même version sur les deux postes
+    image: ghcr.io/osgeo/gdal:ubuntu-small-3.10.3
+    profiles: ['outils']
+    environment: *connexion-pg
+    working_dir: /donnees
+    volumes:
+      - ./donnees:/donnees
+
+  kafka:                                  # reprend l'exemple officiel « single-node plaintext » d'Apache Kafka
+    image: apache/kafka:3.9.0
+    profiles: ['temps-reel']
+    ports: ['9092:9092']                  # clients du poste : localhost:9092 ; clients Docker : kafka:19092
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw  # identifiant de l'exemple officiel
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: CONTROLLER://:29093,PLAINTEXT_HOST://:9092,PLAINTEXT://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1']
+      interval: 10s
+      timeout: 20s
+      retries: 12
+      start_period: 15s
+
+  kafka-init:                             # crée le topic une fois Kafka prêt (rejouable : --if-not-exists)
+    image: apache/kafka:3.9.0
+    profiles: ['temps-reel']
+    depends_on:
+      kafka: {condition: service_healthy}
+    restart: 'no'
+    entrypoint: ['/opt/kafka/bin/kafka-topics.sh', '--bootstrap-server', 'kafka:19092']
+    command:
+      - --create
+      - --if-not-exists
+      - --topic=${KAFKA_TOPIC:-detections_feux}
+      - --partitions=${KAFKA_PARTITIONS:-3}
+      - --replication-factor=1
+      - --config=retention.ms=${KAFKA_RETENTION_MS:-604800000}
+
+  sedona:
+    image: apache/sedona:1.9.1            # même image et même version qu'au Lab 6
+    profiles: ['bigdata']
+    ports: ['8888:8888', '4040:4040']     # JupyterLab et interface Spark
+    environment:
+      <<: *connexion-pg                   # lecture et écriture JDBC dans PostGIS (It4)
+      DRIVER_MEM: ${SEDONA_DRIVER_MEM:-4g}
+      EXECUTOR_MEM: ${SEDONA_EXECUTOR_MEM:-4g}
+    volumes:
+      - ./sedona:/opt/workspace/sedona
+      - ./donnees:/opt/workspace/donnees:ro
+
+volumes:
+  pgdata:
