@@ -8,15 +8,18 @@ kafka_topic_conforme() {
     grep -q "retention.ms=$KAFKA_RETENTION_MS" <<< "$description"
 }
 
+# Sorties capturées avant grep : un « grep -q » qui s'arrête tôt casserait le tube (pipefail)
 outils_import_presents() {
-  gdal ogr2ogr --version | grep -q 'GDAL 3\.' &&
-    gdal ogrinfo --formats | grep -q 'PostgreSQL' &&
-    gdal ogrinfo --formats | grep -q 'OSM' &&
-    raster2pgsql -G | grep -q GTiff
+  local version formats pilotes
+  version=$(gdal ogr2ogr --version) && formats=$(gdal ogrinfo --formats) && pilotes=$(raster2pgsql -G) || return 1
+  grep -q 'GDAL 3\.' <<< "$version" && grep -q PostgreSQL <<< "$formats" && grep -q OSM <<< "$formats" &&
+    grep -qE 'GTiff|GeoTIFF' <<< "$pilotes"   # nom court ou long selon la version de raster2pgsql
 }
 
 sedona_repond() {
-  docker compose exec -T sedona python3 /opt/workspace/sedona/test_sedona.py 2>&1 | grep -q 'POINT (1 2)'
+  local sortie
+  sortie=$(docker compose exec -T sedona python3 /opt/workspace/sedona/test_sedona.py 2>&1) &&
+    grep -q 'POINT (1 2)' <<< "$sortie"
 }
 
 section 'It0 · Socle technique'
