@@ -3,6 +3,7 @@
 #   scripts/construire_base.sh                 toutes les itérations, dans l'ordre
 #   scripts/construire_base.sh it2 it3         seulement les étapes de ces itérations
 #   scripts/construire_base.sh --neuve [...]   supprime d'abord brut, feuxsig et analyses
+#   JEU=essai BASE=feuxsig_essai scripts/construire_base.sh --neuve   jeu d'essai synthétique, sans téléchargement
 #
 # Chaque itération déclare ses étapes dans une fonction etapes_itN : ajouter une itération,
 # c'est ajouter une fonction, sans toucher au moteur ni aux autres itérations.
@@ -12,9 +13,29 @@ source "$(dirname "$0")/lib/commun.sh"
 sql()    { executer_sql "$@"; }
 script() { local s=$1; shift; info "scripts/$s"; "$RACINE/scripts/$s" "$@"; }
 
+# Données d'entrée : la chaîne dépend de cette étape, pas de leur provenance.
+#   JEU=reel (défaut) : imports des fichiers téléchargés ; JEU=essai : jeu synthétique de tests/jeu_essai/
+donnees() {   # donnees vecteur|raster
+  case "${JEU:-reel}:$1" in
+    reel:vecteur)  script importer_vecteur.sh; script importer_firms.sh; script importer_casernes.sh ;;
+    essai:vecteur) sql brut/firms.sql; sql brut/casernes_complement.sql; jeu_essai vecteur ;;
+    reel:raster)   script preparer_raster.sh; script importer_raster.sh ;;
+    essai:raster)  jeu_essai raster ;;
+    *) erreur "jeu de données inconnu : ${JEU:-reel}:$1" ;;
+  esac
+}
+jeu_essai() { info "tests/jeu_essai/$1.sql"; psql_db -1 -f - < "tests/jeu_essai/$1.sql"; }
+
 # --- Étapes de chaque itération
 etapes_it0() {
   sql 00_extensions.sql
+}
+
+etapes_it1() {
+  sql 01_schema.sql
+  donnees vecteur
+  sql 02_transformer.sql
+  sql 03_qualite.sql
 }
 
 # --- Moteur
@@ -32,6 +53,11 @@ done
 [ ${#iterations[@]} -gt 0 ] || mapfile -t iterations < <(iterations_connues)
 
 exiger_service db
+base=${BASE:-$POSTGRES_DB}
+if [ "$(BASE=postgres requete "SELECT count(*) FROM pg_database WHERE datname = '$base'")" != 1 ]; then
+  info "création de la base $base"
+  docker compose exec -T db createdb -U "$POSTGRES_USER" "$base"
+fi
 if $neuve; then
   info "suppression des schémas brut, feuxsig et analyses"
   requete 'DROP SCHEMA IF EXISTS analyses, feuxsig, brut CASCADE' > /dev/null
