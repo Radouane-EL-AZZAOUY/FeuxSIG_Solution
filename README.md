@@ -56,18 +56,45 @@ Connexion QGIS (T0.8) : `scripts/configurer_service_pg.sh` déclare le service P
 
 Outils au quotidien : `scripts/executer_sql.sh <fichier>` exécute un script de `sql/` dans la base, en une transaction.
 
+### It1 · Données réelles et modèle
+
+```bash
+scripts/telecharger_donnees.sh osm firms   # Geofabrik Maroc (≈ 740 Mo) et CSV FIRMS 2012-2025, tracés dans donnees/SOURCES.md
+scripts/construire_base.sh it1             # schéma, imports dans brut, transformation vers feuxsig, rapport qualité
+scripts/verifier.sh it1                    # province, qualité, feux par année, partitions, doublons, rattachement, casernes
+scripts/rapporter.sh qualite               # chiffres de docs/qualite.md
+scripts/tester_sauvegarde.sh it1           # dump sauvegardes/it1.dump, restauration, mêmes chiffres
+```
+
+La chaîne d'import passe par trois couches : les fichiers vont tels quels dans `brut` (ogr2ogr lit les shapefiles directement dans le zip ; les CSV sont chargés d'après leur en-tête), puis `sql/02_transformer.sql`, seul passage vers `feuxsig`, reprojette en 32629, répare les géométries, filtre la zone (province + 10 km) et rattache les douars aux communes. Les conversions (`en_surface`, `point_lonlat`, `heure_firms`…) sont des fonctions SQL de `01_schema.sql`, réutilisées en It5. Le modèle est décrit dans [docs/modele.md](docs/modele.md).
+
+Les casernes absentes d'OSM s'ajoutent dans `donnees/casernes_complement.csv` (nom, latitude, longitude, source).
+
+#### Jeu d'essai
+
+Toute la chaîne se teste sans téléchargement sur un jeu synthétique déterministe (`tests/jeu_essai/`) : mêmes tables brutes que les imports réels, autour d'une province de la forme de Larache, avec des pièges volontaires (nom de province en arabe, polygone invalide, doublons, feux hors zone).
+
+```bash
+JEU=essai BASE=feuxsig_essai scripts/construire_base.sh --neuve   # base séparée, créée au besoin
+BASE=feuxsig_essai scripts/verifier.sh
+```
+
+L'étape `donnees` de `construire_base.sh` choisit la provenance (`JEU=reel` par défaut, ou `essai`) : le reste de la chaîne ne change pas.
+
 ## Arborescence
 
 ```
 ├─ docker-compose.yml       services et profils
 ├─ .env.example             modèle de configuration (copier en .env)
 ├─ donnees/                 téléchargements, non versionnés ; SOURCES.md les trace
-├─ sql/                     scripts numérotés, rejouables
+├─ sql/                     scripts numérotés, rejouables (brut/ : tables d'accueil des CSV)
 ├─ scripts/
-│  ├─ lib/                  commun.sh (config, base, outils), controles.sh (vocabulaire des contrôles)
+│  ├─ lib/                  commun.sh (config, base, CSV, documents, outils), controles.sh (vocabulaire des contrôles)
 │  ├─ controles/            critères d'acceptation, un fichier par itération
 │  ├─ construire_base.sh    reconstruction depuis les scripts
-│  └─ verifier.sh           exécution des contrôles
+│  ├─ verifier.sh           exécution des contrôles
+│  ├─ telecharger_*, importer_*, rapporter.sh, sauvegarder.sh, restaurer.sh, tester_sauvegarde.sh
+├─ tests/jeu_essai/         données synthétiques pour tester la chaîne sans téléchargement
 ├─ sedona/                  notebooks et scripts Spark
 └─ docs/                    mesures, qualité, validation, rapport
 ```

@@ -70,9 +70,39 @@ executer_sql() {                      # executer_sql <chemin sous sql/> [options
   psql_db -1 -f "/sql/$fichier" "$@"  # -1 : le script réussit en entier ou n'a aucun effet
 }
 
+# --- CSV : l'en-tête du fichier donne les colonnes, l'ordre peut donc varier d'un fichier à l'autre
+importer_csv() {   # importer_csv <table> <fichier sous donnees/>
+  local table=$1 fichier=$2 colonnes
+  case $fichier in donnees/*) ;; *) erreur "$fichier : le fichier doit être sous donnees/" ;; esac
+  colonnes=$(head -n 1 "$fichier" | sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//')   # sans BOM ni fin de ligne Windows
+  info "$fichier → $table"
+  psql_db -c "\\copy $table ($colonnes) FROM '$DONNEES/${fichier#donnees/}' WITH (FORMAT csv, HEADER true)"
+}
+
+copier_vers_csv() {   # copier_vers_csv <requête> > fichier.csv   (en-tête compris)
+  psql_db -c "\\copy ($(tr -s ' \n' ' ' <<< "$1")) TO STDOUT WITH (FORMAT csv, HEADER true)"
+}
+
+# --- Documents : tableaux Markdown et blocs régénérés dans docs/
+requete_md() {   # requete_md <requête> : résultat en tableau Markdown
+  psql_db -A -F $'\t' -P footer=off -c "$1" | awk -F '\t' '
+    { ligne = "|"; for (i = 1; i <= NF; i++) ligne = ligne " " $i " |"; print ligne }
+    NR == 1 { sep = "|"; for (i = 1; i <= NF; i++) sep = sep " --- |"; print sep }'
+}
+
+remplacer_bloc() {   # remplacer_bloc <fichier> <bloc> <contenu> : texte entre <!-- auto:bloc --> et <!-- /auto:bloc -->
+  local fichier=$1 bloc=$2
+  grep -q "<!-- auto:$bloc -->" "$fichier" || erreur "$fichier : marqueur <!-- auto:$bloc --> absent"
+  CONTENU=$3 awk -v debut="<!-- auto:$bloc -->" -v fin="<!-- /auto:$bloc -->" '
+    $0 == debut { print; print ENVIRON["CONTENU"]; dedans = 1; next }
+    $0 == fin   { dedans = 0 }
+    !dedans     { print }' "$fichier" > "$fichier.tmp"
+  mv "$fichier.tmp" "$fichier"
+}
+
 # --- Kafka : administration dans le conteneur kafka
 kafka_topics() { docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
 
 # --- Outils GDAL : conteneur à la demande, fichiers désignés par $DONNEES/...
 gdal() { docker compose run --rm -T gdal "$@"; }
-connexion_ogr() { printf 'PG:dbname=%s' "$POSTGRES_DB"; }  # hôte et identifiants : variables PG* du service
+connexion_ogr() { printf 'PG:dbname=%s' "${BASE:-$POSTGRES_DB}"; }  # hôte et identifiants : variables PG* du service
