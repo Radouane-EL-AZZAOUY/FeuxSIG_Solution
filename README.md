@@ -81,6 +81,19 @@ BASE=feuxsig_essai scripts/verifier.sh
 
 L'étape `donnees` de `construire_base.sh` choisit la provenance (`JEU=reel` par défaut, ou `essai`) : le reste de la chaîne ne change pas.
 
+### It2 · Analyses vectorielles et index
+
+```bash
+scripts/construire_base.sh it2                          # index GiST, historique (F3), douars exposés v1 (F5)
+scripts/executer_sql.sh analyses/r1_r3_mesures.sql      # R1 à R3 sans puis avec index (2 exécutions, la seconde retenue)
+scripts/verifier.sh it2
+scripts/rapporter.sh mesures                            # tableau de docs/mesures.md
+```
+
+Une seule mécanique de mesure sert tout le projet : `analyses.mesurer(code, état, requête)` exécute deux fois `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`, garde la seconde et enregistre dans `analyses.mesure` le temps, les blocs lus, les nœuds du plan, les index et les tables lus, le volume et la machine. Les requêtes repères R1 à R3 sont écrites une fois dans `analyses.requete_repere` et remesurées en It6 après `CLUSTER`.
+
+Résultats : vues `analyses.feux_par_foret`, `analyses.part_hors_foret`, `analyses.routes_coupees` (matrice DE-9IM), tables `analyses.zones_detectees` et `analyses.douar_exposition`, vue cartographique `analyses.douars_carte` (QGIS, T2.8).
+
 ## Arborescence
 
 ```

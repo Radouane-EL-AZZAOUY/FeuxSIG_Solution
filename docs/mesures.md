@@ -8,3 +8,14 @@ Chaque temps est la seconde de deux exécutions, prise dans `EXPLAIN (ANALYZE, B
 | --- | --- | --- |
 | Poste 1 | AMD Ryzen 5 5600U (6 cœurs, 12 fils), 23 Go | 11,3 Go, 12 processeurs |
 | Poste 2 | | |
+
+## Requêtes repères et optimisations
+
+R1 à R3 sont mesurées sans index puis avec index GiST en It2 (`scripts/executer_sql.sh analyses/r1_r3_mesures.sql`), puis après `CLUSTER` en It6 ; P1 compare la table partitionnée à une copie non partitionnée (It6) ; S1 est la jointure du bassin méditerranéen dans PostGIS seul (It4).
+
+<!-- auto:mesures -->
+<!-- /auto:mesures -->
+
+## Lecture
+
+Sous quelques milliers de lignes, l'optimiseur peut garder un parcours séquentiel (`Seq Scan`) : c'est normal, lire toute une petite table coûte moins qu'un passage par l'index. L'effet de l'index se voit sur la plus grande table, `feu`.

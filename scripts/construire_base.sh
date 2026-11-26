@@ -38,6 +38,15 @@ etapes_it1() {
   sql 03_qualite.sql
 }
 
+# Les mesures avant / après index (analyses/r1_r3_mesures.sql) sont une étape à part : elles suppriment
+# puis recréent les index, et R1 sans index peut durer plusieurs minutes sur les données réelles.
+etapes_it2() {
+  sql analyses/mesures.sql
+  sql analyses/index_gist.sql
+  sql analyses/f3_historique.sql
+  sql analyses/f5_douars_v1.sql
+}
+
 # --- Moteur
 iterations_connues() { declare -F | sed -n 's/^declare -f etapes_\(it[0-9]*\)$/\1/p' | sort; }
 
