@@ -20,6 +20,21 @@ rapport_qualite() {
   )"
 }
 
+# --- It3 : validation de la carte de risque (docs/validation.md)
+rapport_validation() {
+  remplacer_bloc docs/validation.md validation "$(requete_md "
+    SELECT annee_test AS \"année testée\", feux_test AS \"feux à moins de 1 km d'une forêt\",
+           round(100 * part_feux_classe_3_4, 1) AS \"feux en classe 3-4 (%)\",
+           round(100 * part_surface_3_4, 1) AS \"surface en classe 3-4 (%)\", gain,
+           to_char(calcule_le, 'YYYY-MM-DD') AS date
+    FROM analyses.validation ORDER BY annee_test")"
+  remplacer_bloc docs/validation.md repartition "$(requete_md "
+    SELECT (vc).value AS classe, (ARRAY['faible', 'moyen', 'élevé', 'critique'])[(vc).value::int] AS niveau,
+           (vc).count AS pixels, round((vc).count / 100.0) AS km2,
+           round(100.0 * (vc).count / sum((vc).count) OVER (), 1) AS \"part (%)\"
+    FROM (SELECT ST_ValueCount(rast, 1) AS vc FROM analyses.risque) s ORDER BY 1")"
+}
+
 # --- It2, It4, It6 : toutes les mesures (docs/mesures.md), dernière mesure de chaque requête dans chaque état
 rapport_mesures() {
   remplacer_bloc docs/mesures.md mesures "$(

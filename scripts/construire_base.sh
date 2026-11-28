@@ -47,6 +47,15 @@ etapes_it2() {
   sql analyses/f5_douars_v1.sql
 }
 
+etapes_it3() {
+  donnees raster                  # grille commune de 100 m (gdalwarp -tap) puis raster2pgsql
+  sql raster/pente_vegetation.sql
+  sql raster/historique.sql
+  sql raster/risque.sql
+  sql raster/douars.sql
+  sql raster/validation.sql       # sans 2022, mesure, puis retour à la carte finale
+}
+
 # --- Moteur
 iterations_connues() { declare -F | sed -n 's/^declare -f etapes_\(it[0-9]*\)$/\1/p' | sort; }
 
