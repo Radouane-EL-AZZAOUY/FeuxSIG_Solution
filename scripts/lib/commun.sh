@@ -100,6 +100,14 @@ remplacer_bloc() {   # remplacer_bloc <fichier> <bloc> <contenu> : texte entre <
   mv "$fichier.tmp" "$fichier"
 }
 
+# --- raster2pgsql : absent de l'image postgis/postgis, il vient des binaires PostGIS du poste (labs) ;
+# sa sortie SQL est envoyée au psql du conteneur.
+raster_vers_base() {   # raster_vers_base <fichier du poste> <table> [options raster2pgsql]
+  local fichier=$1 table=$2; shift 2
+  command -v raster2pgsql > /dev/null || erreur "raster2pgsql absent du poste : installer les binaires PostGIS (labs)"
+  raster2pgsql "$@" "$fichier" "$table" | psql_db
+}
+
 # --- Kafka : administration dans le conteneur kafka
 kafka_topics() { docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
 

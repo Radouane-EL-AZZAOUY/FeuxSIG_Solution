@@ -37,6 +37,31 @@ jeu_firms() {
   done
 }
 
+# --- It3 : relief, occupation du sol et population, tuiles choisies d'après l'emprise de la zone d'étude (It1)
+readonly LICENCE_DEM='Copernicus DEM : © DLR 2010-2014 et © Airbus 2014-2018, fourni sous COPERNICUS (UE, ESA), libre'
+readonly LICENCE_CC_BY='CC BY 4.0'
+tuiles_zone() {   # tuiles_zone <format SQL de nom> <pas en degrés> : noms des tuiles qui couvrent la zone
+  requete "SELECT DISTINCT format('$1', CASE WHEN lat >= 0 THEN 'N' ELSE 'S' END, lpad(abs(lat)::text, 2, '0'),
+                                        CASE WHEN lon >= 0 THEN 'E' ELSE 'W' END, lpad(abs(lon)::text, 3, '0'))
+           FROM (SELECT ST_Transform(geom, 4326)::box2d AS b FROM feuxsig.zone_etude) z,
+                generate_series(($2 * floor(ST_YMin(b) / $2))::int, ($2 * floor(ST_YMax(b) / $2))::int, $2) lat,
+                generate_series(($2 * floor(ST_XMin(b) / $2))::int, ($2 * floor(ST_XMax(b) / $2))::int, $2) lon"
+}
+jeu_raster() {
+  local tuile
+  [ "$(requete 'SELECT count(*) FROM feuxsig.zone_etude')" = 1 ] || erreur "zone d'étude absente : construire It1 d'abord"
+  for tuile in $(tuiles_zone 'Copernicus_DSM_COG_10_%s%s_00_%s%s_00_DEM' 1); do   # tuiles de 1°, 30 m
+    telecharger "https://copernicus-dem-30m.s3.amazonaws.com/$tuile/$tuile.tif" "donnees/raster/dem/$tuile.tif" \
+      "$LICENCE_DEM" 'MNT GLO-30'
+  done
+  for tuile in $(tuiles_zone '%s%s%s%s' 3); do                                    # tuiles de 3°, 10 m
+    telecharger "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_${tuile}_Map.tif" \
+      "donnees/raster/worldcover/ESA_WorldCover_10m_2021_v200_${tuile}_Map.tif" "$LICENCE_CC_BY, © ESA WorldCover 2021" 'occupation du sol'
+  done
+  telecharger https://data.worldpop.org/GIS/Population/Global_2000_2020/2020/MAR/mar_ppp_2020.tif \
+    donnees/raster/worldpop.tif "$LICENCE_CC_BY, WorldPop" 'population 2020, 100 m (≈ 270 Mo)'
+}
+
 [ $# -gt 0 ] || erreur "jeux disponibles : $(declare -F | sed -n 's/^declare -f jeu_//p' | tr '\n' ' ')"
 for jeu in "$@"; do
   declare -F "jeu_$jeu" > /dev/null || erreur "jeu inconnu : $jeu"

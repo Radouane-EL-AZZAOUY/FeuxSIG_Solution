@@ -94,6 +94,20 @@ Une seule mécanique de mesure sert tout le projet : `analyses.mesurer(code, ét
 
 Résultats : vues `analyses.feux_par_foret`, `analyses.part_hors_foret`, `analyses.routes_coupees` (matrice DE-9IM), tables `analyses.zones_detectees` et `analyses.douar_exposition`, vue cartographique `analyses.douars_carte` (QGIS, T2.8).
 
+### It3 · Raster et carte de risque
+
+```bash
+scripts/telecharger_donnees.sh raster     # tuiles Copernicus DEM et WorldCover 2021 couvrant la zone, WorldPop (≈ 270 Mo)
+scripts/construire_base.sh it3            # grille commune, pente, végétation, historique, risque, douars, validation 2022
+scripts/verifier.sh it3
+scripts/rapporter.sh validation           # docs/validation.md
+scripts/executer_sql.sh raster/forets_worldcover.sql   # option T3.10 : forêts OSM contre WorldCover
+```
+
+`scripts/preparer_raster.sh` passe les trois sources par la même commande `gdalwarp` (32629, 100 m, `-tap`, découpe à la zone) : c'est ce qui garantit que P, V et H sont alignés pour `ST_MapAlgebra`, et `analyses.calculer_risque()` refuse de calculer sinon. Le rééchantillonnage suit la nature de la couche : bilinéaire pour le relief, classe majoritaire pour l'occupation du sol, somme pour la population. `raster2pgsql` vient des binaires PostGIS du poste.
+
+Chaque étape est une fonction SQL réutilisée : `calculer_recurrence(année exclue)`, `construire_historique(source)`, `calculer_risque()`, `classer_douars()`. La validation enchaîne la carte sans 2022, la mesure, puis la carte finale ; It4 reconstruit H depuis la récurrence calculée par Sedona avec les mêmes fonctions. Résultats : rasters `analyses.pente_cl`, `vegetation_cl`, `historique`, `risque`, colonnes `classe_risque` et `population_500m` de `douar_exposition`, vue `analyses.douars_prioritaires`.
+
 ## Arborescence
 
 ```
