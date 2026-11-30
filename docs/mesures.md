@@ -16,6 +16,16 @@ R1 à R3 sont mesurées sans index puis avec index GiST en It2 (`scripts/execute
 <!-- auto:mesures -->
 <!-- /auto:mesures -->
 
+
+## Sedona contre PostGIS (It4)
+
+La même jointure points × régions, sur la même archive, dans Sedona (trois stratégies) et dans PostGIS seul avec index GiST (S1). Régénéré par `scripts/rapporter.sh sedona`.
+
+<!-- auto:sedona -->
+<!-- /auto:sedona -->
+
+Sur un seul ordinateur, Sedona n'est pas forcément plus rapide que PostGIS indexé : Spark paie un coût fixe de planification et de distribution. Ce qui compte est la mesure expliquée : à partir de quel volume le parallélisme compense ce coût, et pourquoi un cluster changerait la conclusion (les exécuteurs se partagent les partitions spatiales au lieu de se partager les cœurs d'une seule machine).
+
 ## Lecture
 
 Sous quelques milliers de lignes, l'optimiseur peut garder un parcours séquentiel (`Seq Scan`) : c'est normal, lire toute une petite table coûte moins qu'un passage par l'index. L'effet de l'index se voit sur la plus grande table, `feu`.

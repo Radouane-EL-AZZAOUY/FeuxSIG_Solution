@@ -92,6 +92,8 @@ services:
     volumes:
       - ./sedona:/opt/workspace/sedona
       - ./donnees:/opt/workspace/donnees:ro
+      - sedona-ivy:/opt/ivy               # pilote JDBC PostgreSQL, téléchargé une seule fois
 
 volumes:
   pgdata:
+  sedona-ivy:

@@ -49,6 +49,18 @@ rapport_mesures() {
   )"
 }
 
+# --- It4 : Sedona contre PostGIS (docs/mesures.md)
+rapport_sedona() {
+  remplacer_bloc docs/mesures.md sedona "$(
+    requete_md "SELECT strategie AS \"stratégie Sedona\", secondes AS \"temps (s, 2e exécution)\", total AS \"détections jointes\",
+                       operateur AS \"opérateur du plan\", detections AS \"volume\", partitions
+                FROM analyses.sedona_strategies ORDER BY secondes"
+    echo
+    requete_md "SELECT 'PostGIS indexé' AS moteur, round(temps_ms / 1000, 2) AS \"temps (s, 2e exécution)\", volume, machine
+                FROM analyses.mesure_derniere WHERE code = 'S1'"
+  )"
+}
+
 [ $# -gt 0 ] || erreur "rapports disponibles : $(declare -F | sed -n 's/^declare -f rapport_//p' | tr '\n' ' ')"
 for r in "$@"; do
   declare -F "rapport_$r" > /dev/null || erreur "rapport inconnu : $r"

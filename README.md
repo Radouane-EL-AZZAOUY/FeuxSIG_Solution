@@ -108,6 +108,20 @@ scripts/executer_sql.sh raster/forets_worldcover.sql   # option T3.10 : forêts 
 
 Chaque étape est une fonction SQL réutilisée : `calculer_recurrence(année exclue)`, `construire_historique(source)`, `calculer_risque()`, `classer_douars()`. La validation enchaîne la carte sans 2022, la mesure, puis la carte finale ; It4 reconstruit H depuis la récurrence calculée par Sedona avec les mêmes fonctions. Résultats : rasters `analyses.pente_cl`, `vegetation_cl`, `historique`, `risque`, colonnes `classe_risque` et `population_500m` de `douar_exposition`, vue `analyses.douars_prioritaires`.
 
+### It4 · Big Data avec Sedona
+
+```bash
+scripts/telecharger_donnees.sh firms_med ne   # VIIRS 2012-2025 des 22 pays du bassin (fichiers par pays) et Natural Earth
+docker compose --profile bigdata up -d        # Spark, Sedona, JupyterLab (http://localhost:8888), interface Spark :4040
+scripts/construire_base.sh it4                # régions en WKT, Sedona, cohérence avec It3, même jointure dans PostGIS
+scripts/verifier.sh it4
+scripts/rapporter.sh sedona mesures           # docs/mesures.md
+```
+
+Les fichiers annuels par pays remplacent la demande d'archive FIRMS (la parade prévue par le plan) : ils se téléchargent directement. Le code Spark est dans `sedona/feuxsig_sedona.py`, une fonction par étape ; `sedona/01_recurrence.py` les enchaîne sans JupyterLab et le notebook `sedona/01_recurrence.ipynb` les déroule pas à pas. Sedona lit la zone d'étude et écrit ses résultats dans PostGIS par JDBC (pilote téléchargé une fois, gardé dans le volume `sedona-ivy`).
+
+La cohérence se vérifie dans PostGIS (`sql/bigdata/coherence.sql`) : même récurrence cellule par cellule, même couche H reconstruite depuis la table Sedona, même point de test reprojeté. Jeu d'essai : `JEU=essai` génère une archive synthétique d'un million de détections (`scripts/generer_essai_med.sh`), sans toucher à la zone d'étude.
+
 ## Arborescence
 
 ```

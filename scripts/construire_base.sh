@@ -21,6 +21,8 @@ donnees() {   # donnees vecteur|raster
     essai:vecteur) sql brut/firms.sql; sql brut/casernes_complement.sql; jeu_essai vecteur ;;
     reel:raster)   script preparer_raster.sh; script importer_raster.sh ;;
     essai:raster)  jeu_essai raster ;;
+    reel:bigdata)  script preparer_sedona.sh ;;      # archive déjà téléchargée ; régions Natural Earth en WKT
+    essai:bigdata) script generer_essai_med.sh ;;    # archive synthétique : zone + 1 million de points du bassin
     *) erreur "jeu de données inconnu : ${JEU:-reel}:$1" ;;
   esac
 }
@@ -54,6 +56,11 @@ etapes_it3() {
   sql raster/risque.sql
   sql raster/douars.sql
   sql raster/validation.sql       # sans 2022, mesure, puis retour à la carte finale
+}
+
+etapes_it4() {                    # profil bigdata démarré
+  donnees bigdata
+  script executer_sedona.sh "$(dossier_donnees)"
 }
 
 # --- Moteur
