@@ -67,6 +67,14 @@ etapes_it5() {                    # le flux lui-même tourne à part : kafka/con
   sql temps_reel.sql
 }
 
+etapes_it6() {
+  sql optimisation/structure.sql          # tailles, forêts simplifiées pour l'affichage
+  sql optimisation/risque_polygones.sql   # carte de risque vectorisée et découpée
+  sql optimisation/tuiles.sql             # fonctions MVT publiées par pg_tileserv
+  sql optimisation/partitions.sql         # mesure P1 : élagage des partitions
+  sql optimisation/cluster.sql            # CLUSTER, puis R1 à R3 remesurées
+}
+
 # --- Moteur
 iterations_connues() { declare -F | sed -n 's/^declare -f etapes_\(it[0-9]*\)$/\1/p' | sort; }
 

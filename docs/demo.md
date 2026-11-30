@@ -1,0 +1,46 @@
+# Scénario de démonstration (10 minutes)
+
+À répéter une fois chronomètre en main avant la soutenance (critère « Démo » de It6). Tout est lancé avant l'arrivée du jury.
+
+## Préparation (avant la démo)
+
+```bash
+docker compose --profile temps-reel --profile bigdata --profile web up -d
+python -m http.server 8080 --directory web          # carte : http://localhost:8080
+scripts/verifier.sh                                 # tous les contrôles au vert
+```
+
+Ouvrir à l'avance : la carte web, QGIS (`qgis/feuxsig.qgz`), l'interface Spark (http://localhost:4040 pendant un calcul) et un terminal dans le dépôt. Captures de secours dans `docs/rapport/` si Internet manque (fond OSM).
+
+## Déroulé
+
+| Temps | Étape | Ce qu'on montre | Commande ou geste |
+| --- | --- | --- | --- |
+| 1 min | Carte web | Zones à risque (4 classes), douars colorés par classe, clic sur un douar critique | navigateur, http://localhost:8080 |
+| 2 min | F5 : douars prioritaires | Les 10 premiers et ce qui les place en tête : classe, distance à la caserne, population | requête ci-dessous |
+| 2 min | Rejeu Kafka | Une détection arrive, l'alerte apparaît sur la carte (rafraîchie toutes les 30 s) et dans QGIS | `$PY kafka/producteur.py rejeu donnees/rejeu_demo.csv --acceleration 3600` |
+| 2 min | Sedona | Trois stratégies de jointure, opérateur du plan, temps contre PostGIS | `docs/mesures.md`, interface Spark |
+| 2 min | Index et partitions | Plan de R1 sans puis avec index ; élagage : seule `feu_2022` est lue | `docs/mesures.md`, requête ci-dessous |
+| 1 min | Validation et limites | Gain sur 2022, ce que la carte ne sait pas faire | `docs/validation.md` |
+
+```sql
+-- Étape 2 : les 10 douars prioritaires
+SELECT rang, nom, niveau, round(dist_caserne_m) AS caserne_m, population_500m
+FROM analyses.douars_prioritaires ORDER BY rang LIMIT 10;
+
+-- Étape 5 : élagage des partitions
+EXPLAIN SELECT count(*) FROM feuxsig.feu WHERE date_acq BETWEEN '2022-06-01' AND '2022-09-30';
+```
+
+Le consommateur tourne dans un second terminal pendant toute la démo : `$PY kafka/consommateur.py`, avec `PY=.venv/Scripts/python` sous Windows (`.venv/bin/python` ailleurs). Pour le rejeu, préparer un petit fichier de quelques journées chargées :
+
+```bash
+scripts/exporter_rejeu.sh 2022-07-12 2022-07-14 donnees/rejeu_demo.csv
+docker compose exec -T db psql -U feuxsig -d feuxsig -c "SELECT feuxsig.vider_periode('2022-07-12', '2022-07-14')"
+```
+
+## Questions probables
+
+- Pourquoi 32629 ? UTM 29 N couvre le nord du Maroc : distances et surfaces en mètres, sans déformation notable sur la province.
+- Pourquoi Sedona n'est-il pas plus rapide ? Une seule machine : le coût fixe de Spark n'est pas amorti (voir `docs/mesures.md`).
+- Que se passe-t-il si le consommateur tombe ? L'offset n'est validé qu'après la transaction ; au redémarrage il relit, et `ON CONFLICT` évite tout doublon (essai : `scripts/tester_flux.sh`).

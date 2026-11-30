@@ -2,6 +2,7 @@
 #   docker compose up -d                          base PostGIS seule
 #   docker compose --profile temps-reel up -d     + Kafka et création du topic (It5)
 #   docker compose --profile bigdata up -d        + Spark, Sedona et JupyterLab (It4)
+#   docker compose --profile web up -d            + pg_tileserv, tuiles vectorielles (It6)
 #   docker compose run --rm gdal <commande>       outils GDAL à la demande (imports)
 name: feuxsig
 
@@ -93,6 +94,16 @@ services:
       - ./sedona:/opt/workspace/sedona
       - ./donnees:/opt/workspace/donnees:ro
       - sedona-ivy:/opt/ivy               # pilote JDBC PostgreSQL, téléchargé une seule fois
+
+  tuiles:                                 # tuiles vectorielles MVT des fonctions analyses.tuile_* (It6)
+    image: pramsey/pg_tileserv:20240614
+    profiles: ['web']
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      # TUILES_BASE : servir une autre base que celle du .env (jeu d'essai : feuxsig_essai)
+      DATABASE_URL: postgres://${POSTGRES_USER:-feuxsig}:${POSTGRES_PASSWORD}@db:5432/${TUILES_BASE:-${POSTGRES_DB:-feuxsig}}
+    ports: ['7800:7800']                  # catalogue des couches : http://localhost:7800
 
 volumes:
   pgdata:
