@@ -122,6 +122,31 @@ Les fichiers annuels par pays remplacent la demande d'archive FIRMS (la parade p
 
 La cohérence se vérifie dans PostGIS (`sql/bigdata/coherence.sql`) : même récurrence cellule par cellule, même couche H reconstruite depuis la table Sedona, même point de test reprojeté. Jeu d'essai : `JEU=essai` génère une archive synthétique d'un million de détections (`scripts/generer_essai_med.sh`), sans toucher à la zone d'étude.
 
+### It5 · Temps réel avec Kafka
+
+```bash
+python -m venv .venv                                  # Windows : py -3 -m venv .venv
+.venv/Scripts/pip install -r kafka/requirements.txt   # ailleurs : .venv/bin/pip
+docker compose --profile temps-reel up -d             # Kafka et création du topic detections_feux
+scripts/construire_base.sh it5                        # fonction d'enregistrement, vues des alertes et de la latence
+scripts/tester_flux.sh                                # rejeu de juillet 2022 sans puis avec arrêt brutal du consommateur
+scripts/verifier.sh it5
+scripts/rapporter.sh latence                          # docs/mesures.md
+```
+
+En service : `.venv/Scripts/python kafka/consommateur.py` dans un terminal, `.venv/Scripts/python kafka/producteur.py api` dans un autre (API FIRMS toutes les 15 minutes, `FIRMS_MAP_KEY` dans `.env`), ou `producteur.py rejeu <fichier>` pour rejouer une période exportée par `scripts/exporter_rejeu.sh`.
+
+Le code Python suit une architecture propre (ports et adaptateurs) :
+
+| Couche | Contenu | Dépend de |
+| --- | --- | --- |
+| `kafka/flux/domaine` | `Detection`, `MessageDetection`, erreurs, ports (`SourceDetections`, `Publicateur`, `Abonnement`, `DepotDetections`, `Horloge`) | rien |
+| `kafka/flux/application` | cas d'utilisation : publier les nouvelles détections, rejouer une période, consommer | domaine |
+| `kafka/flux/infrastructure` | adaptateurs : API FIRMS et CSV, Kafka (confluent-kafka), PostGIS (psycopg), JSON, configuration `.env`, horloge | domaine |
+| `kafka/producteur.py`, `kafka/consommateur.py` | points d'entrée : assemblent les adaptateurs et les cas d'utilisation | tout |
+
+Les cas d'utilisation se testent avec des doublures en mémoire, sans Kafka ni base : `cd kafka && ../.venv/Scripts/python -m pytest`. Livraison « au moins une fois » et dépôt idempotent : l'offset n'est validé qu'après la transaction (feu + alertes, fonction SQL `feuxsig.enregistrer_detection`), une détection déjà connue ne crée rien, une donnée illisible est écartée sans bloquer le topic, une panne de la base remonte sans valider l'offset.
+
 ## Arborescence
 
 ```

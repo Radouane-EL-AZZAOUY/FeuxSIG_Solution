@@ -26,6 +26,12 @@ La même jointure points × régions, sur la même archive, dans Sedona (trois s
 
 Sur un seul ordinateur, Sedona n'est pas forcément plus rapide que PostGIS indexé : Spark paie un coût fixe de planification et de distribution. Ce qui compte est la mesure expliquée : à partir de quel volume le parallélisme compense ce coût, et pourquoi un cluster changerait la conclusion (les exécuteurs se partagent les partitions spatiales au lieu de se partager les cœurs d'une seule machine).
 
+## Latence du temps réel (It5)
+
+Temps entre la production d'un message par le producteur et l'alerte en base, sur le rejeu de juillet 2022 (`scripts/tester_flux.sh`). La phase avec interruption tue le consommateur au milieu du rejeu : mêmes feux et mêmes alertes attendus. La mise à disposition des détections par FIRMS (quelques heures après le passage du satellite) n'est pas comptée : l'objectif de 5 minutes porte sur notre chaîne.
+
+<!-- auto:latence -->
+<!-- /auto:latence -->
 ## Lecture
 
 Sous quelques milliers de lignes, l'optimiseur peut garder un parcours séquentiel (`Seq Scan`) : c'est normal, lire toute une petite table coûte moins qu'un passage par l'index. L'effet de l'index se voit sur la plus grande table, `feu`.

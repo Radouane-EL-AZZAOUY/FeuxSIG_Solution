@@ -49,6 +49,15 @@ rapport_mesures() {
   )"
 }
 
+# --- It5 : latence de la chaîne temps réel (docs/mesures.md)
+rapport_latence() {
+  remplacer_bloc docs/mesures.md latence "$(requete_md "
+    SELECT DISTINCT ON (phase) phase AS \"rejeu de juillet 2022\", feux, alertes,
+           to_char(mediane, 'MI:SS.MS') AS \"médiane (min:s)\", to_char(p95, 'MI:SS.MS') AS \"95e centile (min:s)\",
+           to_char(note_le, 'YYYY-MM-DD') AS date
+    FROM analyses.essai_flux ORDER BY phase DESC, id DESC")"
+}
+
 # --- It4 : Sedona contre PostGIS (docs/mesures.md)
 rapport_sedona() {
   remplacer_bloc docs/mesures.md sedona "$(

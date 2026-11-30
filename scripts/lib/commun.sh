@@ -118,6 +118,15 @@ raster_vers_base() {   # raster_vers_base <fichier du poste> <table> [options ra
   raster2pgsql "$@" "$fichier" "$table" | psql_db
 }
 
+# --- Python du flux temps réel (It5) : environnement .venv du projet, avec kafka/requirements.txt
+python_flux() {
+  local p
+  for p in .venv/Scripts/python.exe .venv/bin/python; do
+    if [ -x "$RACINE/$p" ]; then echo "$RACINE/$p"; return; fi
+  done
+  erreur "environnement Python absent : python -m venv .venv puis pip install -r kafka/requirements.txt (README, It5)"
+}
+
 # --- Kafka : administration dans le conteneur kafka
 kafka_topics() { docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
 

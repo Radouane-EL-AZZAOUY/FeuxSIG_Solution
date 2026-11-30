@@ -63,6 +63,10 @@ etapes_it4() {                    # profil bigdata démarré
   script executer_sedona.sh "$(dossier_donnees)"
 }
 
+etapes_it5() {                    # le flux lui-même tourne à part : kafka/consommateur.py, scripts/tester_flux.sh
+  sql temps_reel.sql
+}
+
 # --- Moteur
 iterations_connues() { declare -F | sed -n 's/^declare -f etapes_\(it[0-9]*\)$/\1/p' | sort; }
 
