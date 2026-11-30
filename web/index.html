@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FeuxSIG · carte du risque</title>
+  <!-- F6 · Carte web en tuiles vectorielles MVT (pg_tileserv) · It6 · A
+       Lancer : docker compose --profile web up -d, puis python -m http.server 8080 --directory web
+       Paramètres d'adresse facultatifs : ?tuiles=http://localhost:7800&centre=-6.0,35.1&zoom=9 -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    :root { --fond: #ffffff; --texte: #1f2328; --discret: #59636e; --bord: #d1d9e0; }
+    @media (prefers-color-scheme: dark) { :root { --fond: #161b22; --texte: #e6edf3; --discret: #9198a1; --bord: #3d444d; } }
+    html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; background: var(--fond); color: var(--texte); }
+    #carte { position: absolute; inset: 0; }
+    #panneau { position: absolute; top: 12px; left: 12px; max-width: min(280px, calc(100% - 48px));
+               background: var(--fond); border: 1px solid var(--bord); border-radius: 8px; padding: 12px 14px; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    .ligne { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+    .pastille { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+    .rond { border-radius: 50%; }
+    #etat { color: var(--discret); font-size: 12px; margin-top: 8px; }
+    label { cursor: pointer; }
+  </style>
+</head>
+<body>
+<div id="carte"></div>
+<div id="panneau">
+  <h1>FeuxSIG · risque d'incendie</h1>
+  <div class="ligne"><span class="pastille" style="background:#fee5d9"></span>1 · faible</div>
+  <div class="ligne"><span class="pastille" style="background:#fcae91"></span>2 · moyen</div>
+  <div class="ligne"><span class="pastille" style="background:#fb6a4a"></span>3 · élevé</div>
+  <div class="ligne"><span class="pastille" style="background:#cb181d"></span>4 · critique</div>
+  <hr style="border:0;border-top:1px solid var(--bord)">
+  <label class="ligne"><input type="checkbox" data-couche="risque" checked> Carte de risque</label>
+  <label class="ligne"><input type="checkbox" data-couche="douars" checked>
+    <span class="pastille rond" style="background:#222"></span> Douars</label>
+  <label class="ligne"><input type="checkbox" data-couche="alertes" checked>
+    <span class="pastille rond" style="background:#d7301f"></span> Alertes (24 h)</label>
+  <div id="etat">Chargement…</div>
+</div>
+<script>
+const parametres = new URLSearchParams(location.search);
+const TUILES = parametres.get('tuiles') || 'http://localhost:7800';
+const CENTRE = (parametres.get('centre') || '-6.0,35.1').split(',').map(Number);   // province de Larache
+const RAFRAICHISSEMENT_MS = 30000;
+const couleurClasse = ['match', ['get', 'classe_risque'], 1, '#fee5d9', 2, '#fcae91', 3, '#fb6a4a', 4, '#cb181d', '#888888'];
+
+// Une seule déclaration par couche publiée (DRY) : source vectorielle + style
+const urlTuiles = (fonction, suffixe = '') => [`${TUILES}/analyses.${fonction}/{z}/{x}/{y}.pbf${suffixe}`];
+const COUCHES = {
+  risque:  { fonction: 'tuile_risque', type: 'fill',
+             paint: { 'fill-opacity': 0.5, 'fill-color': ['match', ['get', 'classe'], 1, '#fee5d9', 2, '#fcae91', 3, '#fb6a4a', '#cb181d'] } },
+  douars:  { fonction: 'tuile_douars', type: 'circle',
+             paint: { 'circle-radius': 4, 'circle-color': '#222222', 'circle-stroke-width': 1.5, 'circle-stroke-color': couleurClasse } },
+  alertes: { fonction: 'tuile_alertes', type: 'circle',
+             paint: { 'circle-radius': 10, 'circle-color': '#d7301f', 'circle-opacity': 0.7 } },
+};
+
+const carte = new maplibregl.Map({
+  container: 'carte', center: CENTRE, zoom: Number(parametres.get('zoom') || 9), minZoom: 7,
+  style: { version: 8,
+    sources: { osm: { type: 'raster', tileSize: 256, attribution: '© contributeurs OpenStreetMap',
+                      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'] } },
+    layers: [{ id: 'osm', type: 'raster', source: 'osm' }] }
+});
+carte.addControl(new maplibregl.NavigationControl(), 'top-right');
+carte.addControl(new maplibregl.ScaleControl(), 'bottom-right');
+
+carte.on('load', () => {
+  for (const [id, c] of Object.entries(COUCHES)) {
+    carte.addSource(id, { type: 'vector', tiles: urlTuiles(c.fonction) });
+    carte.addLayer({ id, type: c.type, source: id, 'source-layer': `analyses.${c.fonction}`, paint: c.paint });
+  }
+  rafraichirAlertes();
+  setInterval(rafraichirAlertes, RAFRAICHISSEMENT_MS);
+});
+
+function rafraichirAlertes() {
+  carte.getSource('alertes').setTiles(urlTuiles('tuile_alertes', `?t=${Date.now()}`));
+  document.getElementById('etat').textContent =
+    `Alertes rafraîchies à ${new Date().toLocaleTimeString('fr-FR')} (toutes les ${RAFRAICHISSEMENT_MS / 1000} s)`;
+}
+
+document.querySelectorAll('[data-couche]').forEach(caseACocher => caseACocher.addEventListener('change', () =>
+  carte.setLayoutProperty(caseACocher.dataset.couche, 'visibility', caseACocher.checked ? 'visible' : 'none')));
+
+const NIVEAUX = ['', 'faible', 'moyen', 'élevé', 'critique'];
+function bulle(e, contenu) {
+  new maplibregl.Popup().setLngLat(e.lngLat).setHTML(contenu).addTo(carte);
+}
+const texte = valeur => String(valeur ?? '—').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+carte.on('click', 'douars', e => {
+  const p = e.features[0].properties;
+  bulle(e, `<strong>${texte(p.nom)}</strong><br>Risque : ${texte(NIVEAUX[p.classe_risque])}<br>` +
+           `Caserne à ${texte(p.dist_caserne_m)} m<br>Population à 500 m : ${texte(p.population_500m)}`);
+});
+carte.on('click', 'alertes', e => {
+  const p = e.features[0].properties;
+  bulle(e, `<strong>Alerte · ${texte(p.douar)}</strong><br>Feu à ${texte(p.distance_m)} m<br>` +
+           `Caserne : ${texte(p.caserne)}<br>${texte(p.date_alerte)}`);
+});
+for (const id of ['douars', 'alertes']) {
+  carte.on('mouseenter', id, () => { carte.getCanvas().style.cursor = 'pointer'; });
+  carte.on('mouseleave', id, () => { carte.getCanvas().style.cursor = ''; });
+}
+</script>
+</body>
+</html>

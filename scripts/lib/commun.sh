@@ -127,6 +127,20 @@ python_flux() {
   erreur "environnement Python absent : python -m venv .venv puis pip install -r kafka/requirements.txt (README, It5)"
 }
 
+# Arrêt brutal d'un processus lancé en arrière-plan et de ses enfants. Sous Windows, .venv\Scripts\python.exe
+# est un lanceur qui démarre le vrai interpréteur en processus enfant : tuer le lanceur seul laisserait l'enfant
+# tourner. taskkill /T arrête tout l'arbre (chemins non traduits : MSYS_NO_PATHCONV, d'où /F et non //F).
+arreter_processus() {   # arreter_processus <pid bash>
+  local pid=$1
+  if [ -r "/proc/$pid/winpid" ] && command -v taskkill > /dev/null; then
+    taskkill /F /T /PID "$(cat "/proc/$pid/winpid")" > /dev/null 2>&1 || true
+  else
+    pkill -KILL -P "$pid" 2> /dev/null || true
+    kill -KILL "$pid" 2> /dev/null || true
+  fi
+  wait "$pid" 2> /dev/null || true
+}
+
 # --- Kafka : administration dans le conteneur kafka
 kafka_topics() { docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
 

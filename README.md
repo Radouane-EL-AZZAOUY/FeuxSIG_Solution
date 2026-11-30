@@ -38,6 +38,7 @@ Le dépôt applique les principes d'architecture propre (dépendances dirigées 
 | `gdal` | `ghcr.io/osgeo/gdal:ubuntu-small-3.10.3` | ogr2ogr, gdalwarp (imports) | à la demande, par les scripts |
 | `kafka`, `kafka-init` | `apache/kafka:3.9.0` | flux temps réel, création du topic | `docker compose --profile temps-reel up -d` |
 | `sedona` | `apache/sedona:1.9.1` | Spark, Sedona, JupyterLab (http://localhost:8888) | `docker compose --profile bigdata up -d` |
+| `tuiles` | `pramsey/pg_tileserv:20240614` | tuiles vectorielles MVT (http://localhost:7800) | `docker compose --profile web up -d` |
 
 ## Itérations
 
@@ -147,6 +148,35 @@ Le code Python suit une architecture propre (ports et adaptateurs) :
 
 Les cas d'utilisation se testent avec des doublures en mémoire, sans Kafka ni base : `cd kafka && ../.venv/Scripts/python -m pytest`. Livraison « au moins une fois » et dépôt idempotent : l'offset n'est validé qu'après la transaction (feu + alertes, fonction SQL `feuxsig.enregistrer_detection`), une détection déjà connue ne crée rien, une donnée illisible est écartée sans bloquer le topic, une panne de la base remonte sans valider l'offset.
 
+### It6 · Optimisation, diffusion et rendu
+
+```bash
+scripts/construire_base.sh it6                   # structure, carte vectorisée, fonctions MVT, élagage (P1), CLUSTER
+docker compose --profile web up -d               # pg_tileserv : http://localhost:7800
+python -m http.server 8080 --directory web       # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
+scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » du poste
+scripts/generer_qgis.sh                          # qgis/feuxsig.qgz et qgis/styles/*.qml, avec PyQGIS
+scripts/verifier.sh it6
+scripts/rapporter.sh mesures sedona latence validation qualite
+scripts/tester_sauvegarde.sh feuxsig_final       # sauvegarde finale, restauration, mêmes chiffres
+```
+
+Les trois couches web (`analyses.tuile_risque`, `tuile_douars`, `tuile_alertes`) sont des fonctions `(z, x, y) → bytea` publiées par pg_tileserv ; deux fonctions utilitaires portent une seule fois l'emprise et la géométrie des tuiles. La page MapLibre déclare chaque couche une fois (source et style) et rafraîchit les alertes toutes les 30 secondes. Le projet QGIS ne contient que le nom du service PostgreSQL : il s'ouvre sur tout poste où `configurer_service_pg.sh` a tourné, sans mot de passe dans le fichier.
+
+Le scénario de démonstration est dans [docs/demo.md](docs/demo.md) et le rapport dans [docs/rapport/rapport.md](docs/rapport/rapport.md).
+
+## Reconstruire et vérifier tout le projet
+
+```bash
+docker compose --profile temps-reel --profile bigdata --profile web up -d
+scripts/construire_base.sh --neuve                    # It0 à It6, depuis une base vide
+scripts/executer_sql.sh analyses/r1_r3_mesures.sql    # mesures sans / avec index
+scripts/tester_flux.sh                                # flux temps réel
+scripts/verifier.sh                                   # tous les critères d'acceptation
+```
+
+Sur le jeu d'essai, préfixer les commandes par `JEU=essai BASE=feuxsig_essai` (et démarrer pg_tileserv avec `TUILES_BASE=feuxsig_essai`). Restent manuels, comme le prévoit le plan : la validation de la province par l'encadrant, la clé FIRMS et une heure en mode API, le contrôle visuel dans QGIS, la restauration sur l'autre poste, la démonstration chronométrée.
+
 ## Arborescence
 
 ```
@@ -161,8 +191,11 @@ Les cas d'utilisation se testent avec des doublures en mémoire, sans Kafka ni b
 │  ├─ verifier.sh           exécution des contrôles
 │  ├─ telecharger_*, importer_*, rapporter.sh, sauvegarder.sh, restaurer.sh, tester_sauvegarde.sh
 ├─ tests/jeu_essai/         données synthétiques pour tester la chaîne sans téléchargement
-├─ sedona/                  notebooks et scripts Spark
-└─ docs/                    mesures, qualité, validation, rapport
+├─ sedona/                  module Spark, script et notebooks (It4)
+├─ kafka/                   flux temps réel en ports et adaptateurs, producteur, consommateur, tests (It5)
+├─ web/index.html           carte MapLibre en tuiles vectorielles (It6)
+├─ qgis/                    projet feuxsig.qgz, styles .qml, générateur PyQGIS (It6)
+└─ docs/                    modèle, mesures, qualité, validation, démo, rapport
 ```
 
 ## Règles de travail

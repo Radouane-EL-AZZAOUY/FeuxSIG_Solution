@@ -35,16 +35,14 @@ rejouer() {   # rejouer <phase> <secondes avant d'interrompre le consommateur, 0
   prod=$!
   if [ "$interrompre" -gt 0 ]; then
     sleep "$interrompre"
-    kill -9 "$conso" 2> /dev/null || true   # arrêt brutal, sans fermeture propre ni validation en cours
-    wait "$conso" 2> /dev/null || true
+    arreter_processus "$conso"              # arrêt brutal, sans fermeture propre ni validation en cours
     info "consommateur tué après $interrompre s ; relance (reprise aux offsets validés)"
     "$PY" kafka/consommateur.py >> "donnees/consommateur_$interrompre.log" 2>&1 &
     conso=$!
   fi
   wait "$prod"
   attendre_feux
-  kill "$conso" 2> /dev/null || true        # tout est en base et chaque offset est validé
-  wait "$conso" 2> /dev/null || true
+  arreter_processus "$conso"                # tout est en base et chaque offset est validé
   requete "SELECT phase || ' : ' || feux || ' feux, ' || alertes || ' alertes, latence médiane ' || mediane || ', p95 ' || p95
            FROM analyses.noter_essai_flux('$phase', '$DEBUT', '$FIN')"
 }
