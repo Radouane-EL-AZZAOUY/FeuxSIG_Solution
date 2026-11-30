@@ -62,6 +62,22 @@ jeu_raster() {
     donnees/raster/worldpop.tif "$LICENCE_CC_BY, WorldPop" 'population 2020, 100 m (≈ 270 Mo)'
 }
 
+# --- It4 : archive VIIRS S-NPP 2012-2025 du bassin méditerranéen, par pays (téléchargement direct, sans attente
+# de la demande d'archive FIRMS) et régions Natural Earth pour la jointure spatiale
+jeu_firms_med() {
+  local pays annee
+  for pays in "${PAYS_MED[@]#*:}"; do
+    for annee in $(seq 2012 2025); do
+      telecharger "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/$annee/viirs-snpp_${annee}_${pays}.csv" \
+        "donnees/firms_med/viirs-snpp_${annee}_${pays}.csv" "$LICENCE_FIRMS" "VIIRS S-NPP, $pays, $annee"
+    done
+  done
+}
+jeu_ne() {
+  telecharger https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip \
+    donnees/ne/ne_10m_admin_1_states_provinces.zip 'Domaine public, Natural Earth' 'régions et provinces, 1:10 m'
+}
+
 [ $# -gt 0 ] || erreur "jeux disponibles : $(declare -F | sed -n 's/^declare -f jeu_//p' | tr '\n' ' ')"
 for jeu in "$@"; do
   declare -F "jeu_$jeu" > /dev/null || erreur "jeu inconnu : $jeu"

@@ -5,3 +5,4 @@ Les scripts `scripts/telecharger_*.sh` ajoutent leur ligne automatiquement ; les
 
 | Fichier | Source | Téléchargé le | Licence | Remarque |
 | --- | --- | --- | --- | --- |
+| `ne/ne_10m_admin_1_states_provinces.zip` | <https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip> | 2026-11-30 | Domaine public, Natural Earth | régions et provinces, 1:10 m |

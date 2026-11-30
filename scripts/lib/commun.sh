@@ -33,6 +33,16 @@ charger_env
 # Dossier des données vu depuis les conteneurs db et gdal (même montage de ./donnees)
 readonly DONNEES=/donnees
 
+# Dossier des données du jeu en cours, vu du poste : donnees (réel) ou donnees/essai (JEU=essai)
+dossier_donnees() { if [ "${JEU:-reel}" = essai ]; then echo donnees/essai; else echo donnees; fi; }
+
+# Bassin méditerranéen (It4) : code ISO alpha-3 (Natural Earth) et nom des fichiers FIRMS par pays
+readonly PAYS_MED=(MAR:Morocco DZA:Algeria TUN:Tunisia LBY:Libya EGY:Egypt ESP:Spain PRT:Portugal FRA:France
+  ITA:Italy MLT:Malta GRC:Greece CYP:Cyprus TUR:Turkey SYR:Syria LBN:Lebanon ISR:Israel PSE:Palestine
+  HRV:Croatia SVN:Slovenia BIH:Bosnia_and_Herzegovina MNE:Montenegro ALB:Albania)
+PAYS_MED_SQL=$(printf "'%s'," "${PAYS_MED[@]%%:*}")
+readonly PAYS_MED_SQL=${PAYS_MED_SQL%,}
+
 # --- Services Docker
 service_actif() { [ -n "$(docker compose ps --status running -q "$1" 2>/dev/null)" ]; }
 exiger_service() {   # exiger_service <service> [commande de démarrage à suggérer]
