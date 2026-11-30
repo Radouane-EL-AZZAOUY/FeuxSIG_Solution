@@ -1,0 +1,9 @@
+[project]
+name = "feuxsig-flux"
+version = "1.0.0"
+description = "FeuxSIG · flux temps réel des détections de feux (Kafka → PostGIS)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
