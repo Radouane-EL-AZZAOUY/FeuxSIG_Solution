@@ -8,24 +8,61 @@ source "$(dirname "$0")/lib/commun.sh"
 readonly LICENCE_OSM='ODbL 1.0, © contributeurs OpenStreetMap'
 readonly LICENCE_FIRMS='Libre, citer NASA LANCE FIRMS'
 
-telecharger() {   # telecharger <url> <fichier sous donnees/> <licence> [remarque]
-  local url=$1 cible=$2 licence=$3 remarque=${4:-}
-  if [ -s "$cible" ]; then info "déjà présent : $cible"; return; fi
+# --- Intégrité : un fichier n'est « présent » que s'il est complet. Taille comparée à celle annoncée par le
+# serveur ; somme MD5 en plus quand la source en publie une (Geofabrik : .osm.pbf.md5).
+entete() {   # entete <url> <nom> : valeur du dernier en-tête <nom> après redirections ; vide si injoignable
+  { curl -sIL --max-time 30 "$1" || true; } | tr -d '\r' |
+    awk -v nom="$(tr '[:upper:]' '[:lower:]' <<< "$2"):" 'tolower($1) == nom { $1 = ""; v = substr($0, 2) } END { print v }'
+}
+fichier_complet() {   # fichier_complet <fichier> <url> [url du MD5]
+  local fichier=$1 url=$2 url_md5=${3:-} attendu
+  attendu=$(entete "$url" Content-Length)
+  if [ -z "$attendu" ]; then avertir "taille annoncée inconnue (hors ligne ?) : $fichier non vérifié"; return 0; fi
+  [ "$(stat -c %s "$fichier")" = "$attendu" ] || return 1
+  [ -n "$url_md5" ] || return 0
+  attendu=$({ curl -fsL --max-time 60 "$url_md5" || true; } | cut -d ' ' -f 1)
+  [ -z "$attendu" ] || [ "$(md5sum "$fichier" | cut -d ' ' -f 1)" = "$attendu" ]
+}
+morceau_reprenable() {   # un morceau ne se complète que s'il date de la version en ligne (fichiers « latest »)
+  local morceau=$1 url=$2 publie
+  publie=$(entete "$url" Last-Modified)
+  [ -z "$publie" ] || [ "$(stat -c %Y "$morceau")" -ge "$(date -d "$publie" +%s)" ]
+}
+
+telecharger() {   # telecharger <url> <fichier sous donnees/> <licence> [remarque] [url du MD5]
+  local url=$1 cible=$2 licence=$3 remarque=${4:-} url_md5=${5:-}
+  if [ -s "$cible" ]; then
+    if fichier_complet "$cible" "$url" "$url_md5"; then info "déjà présent, complet : $cible"; return; fi
+    avertir "$cible incomplet, corrompu ou périmé ($(du -h "$cible" | cut -f 1)) : nouveau téléchargement"
+    mv "$cible" "$cible.partiel"
+  fi
+  if [ -s "$cible.partiel" ] && ! morceau_reprenable "$cible.partiel" "$url"; then
+    avertir "le morceau déjà téléchargé date d'une version antérieure : on repart de zéro"
+    rm -f "$cible.partiel"
+  fi
   mkdir -p "$(dirname "$cible")"
   info "$url"
-  curl -fL --retry 3 --retry-delay 5 -C - -o "$cible.partiel" "$url"
+  curl -fL --retry 5 --retry-delay 5 -C - -o "$cible.partiel" "$url" || true   # reprise si un morceau existe
+  if ! fichier_complet "$cible.partiel" "$url" "$url_md5"; then
+    # morceau d'une version antérieure (fichier « latest » mis à jour entre-temps) : on repart de zéro, une fois
+    avertir "contrôle échoué après reprise : téléchargement complet de $cible"
+    rm -f "$cible.partiel"
+    curl -fL --retry 5 --retry-delay 5 -o "$cible.partiel" "$url"
+    fichier_complet "$cible.partiel" "$url" "$url_md5" || erreur "$cible : téléchargement incomplet ou corrompu"
+  fi
   mv "$cible.partiel" "$cible"
-  printf '| `%s` | <%s> | %s | %s | %s |\n' "${cible#donnees/}" "$url" "$(date +%F)" "$licence" "$remarque" \
-    >> donnees/SOURCES.md
+  grep -qF "\`${cible#donnees/}\`" donnees/SOURCES.md ||   # une ligne par fichier, même après un nouveau téléchargement
+    printf '| `%s` | <%s> | %s | %s | %s |\n' "${cible#donnees/}" "$url" "$(date +%F)" "$licence" "$remarque" \
+      >> donnees/SOURCES.md
 }
 
 # --- It1 : extrait OpenStreetMap du Maroc (Geofabrik), couches thématiques et limites administratives
-jeu_osm() {
-  local base=https://download.geofabrik.de/africa
+jeu_osm() {   # Geofabrik ne publie de somme MD5 que pour le .pbf ; le zip est contrôlé par sa taille
+  local base=https://download.geofabrik.de/africa/morocco
   telecharger "$base/morocco-latest-free.shp.zip" donnees/osm/morocco-latest-free.shp.zip "$LICENCE_OSM" \
     'shapefiles « free » : occupation du sol, eau, lieux, routes, POI'
   telecharger "$base/morocco-latest.osm.pbf" donnees/osm/morocco-latest.osm.pbf "$LICENCE_OSM" \
-    'limites administratives (niveaux 5 et 8)'
+    'limites administratives (niveaux 5 et 8)' "$base/morocco-latest.osm.pbf.md5"
 }
 
 # --- It1 : détections VIIRS S-NPP du Maroc, un CSV par année (données scientifiques définitives)
