@@ -19,6 +19,10 @@ vers_brut() {   # vers_brut <table> <options ogr2ogr…> <source> [couche]
 }
 
 SHP=/vsizip/$DONNEES/osm/$(basename "$ZIP")
+# Un zip tronqué n'a pas de répertoire central : GDAL n'y voit aucune couche
+gdal ogrinfo -ro -so -q "$SHP/gis_osm_landuse_a_free_1.shp" > /dev/null 2>&1 ||
+  erreur "$ZIP illisible (téléchargement incomplet ?) : scripts/telecharger_donnees.sh osm le vérifie et le complète"
+
 vers_brut osm_landuse   -nlt PROMOTE_TO_MULTI "$SHP/gis_osm_landuse_a_free_1.shp"
 vers_brut osm_water     -nlt PROMOTE_TO_MULTI "$SHP/gis_osm_water_a_free_1.shp"
 vers_brut osm_pois_surf -nlt PROMOTE_TO_MULTI "$SHP/gis_osm_pois_a_free_1.shp"
