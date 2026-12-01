@@ -3,9 +3,18 @@
 # Les mesures viennent de : scripts/executer_sql.sh analyses/r1_r3_mesures.sql
 
 section 'It2 · Analyses vectorielles et index'
-controle_vrai   'Plans : après index, R1 à R3 passent par un index GiST' \
-  "SELECT count(*) = 3 AND bool_and(index_utilises LIKE '%geom%')
-   FROM analyses.mesure_derniere WHERE etat = 'avec index' AND code IN ('R1', 'R2', 'R3')"
+# coalesce : bool_and ignore les NULL, un plan sans aucun index passerait sinon pour conforme
+controle_vrai   'Plans : après index, R1 et R2 passent par un index GiST' \
+  "SELECT count(*) = 2 AND bool_and(coalesce(index_utilises, '') LIKE '%geom%')
+   FROM analyses.mesure_derniere WHERE etat = 'avec index' AND code IN ('R1', 'R2')"
+# Sur une table de quelques lignes, lire toute la table coûte moins qu'un passage par l'index : l'optimiseur
+# a raison de garder un Seq Scan (risque prévu par le plan) ; l'index sert dès que caserne grandit.
+controle_vrai   'Plans : R3 passe par caserne_geom_gist, sauf si caserne a moins de 100 lignes (Seq Scan normal)' \
+  "SELECT coalesce(index_utilises, '') LIKE '%caserne_geom_gist%' OR (SELECT count(*) FROM feuxsig.caserne) < 100
+   FROM analyses.mesure_derniere WHERE etat = 'avec index' AND code = 'R3'"
+afficher        'R3 : index utilisé · casernes' \
+  "SELECT coalesce(m.index_utilises, 'aucun (Seq Scan)') || ' · ' || (SELECT count(*) FROM feuxsig.caserne) || ' caserne(s)'
+   FROM analyses.mesure_derniere m WHERE m.etat = 'avec index' AND m.code = 'R3'"
 controle_valeur 'Mesures : R1 à R3 mesurées sans et avec index' 6 \
   "SELECT count(*) FROM analyses.mesure_derniere WHERE etat IN ('sans index', 'avec index') AND code IN ('R1', 'R2', 'R3')"
 afficher        'temps (ms, 2e exécution) sans → avec index' \

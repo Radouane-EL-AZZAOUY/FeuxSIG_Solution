@@ -65,8 +65,9 @@ exiger_base() {   # base démarrée et mot de passe du .env accepté (scripts do
 # --- Base : psql tourne dans le conteneur db, aucun client PostgreSQL n'est requis sur le poste.
 # Variables psql offertes à tous les scripts SQL : :'province' et :'machine'.
 # BASE=<nom> redirige vers une autre base (tests, restauration).
+# Avis du serveur masqués (« already exists, skipping » des scripts rejouables) ; avertissements et erreurs gardés.
 psql_db() {
-  docker compose exec -T db psql -X -q -v ON_ERROR_STOP=1 \
+  docker compose exec -T -e PGOPTIONS='-c client_min_messages=warning' db psql -X -q -v ON_ERROR_STOP=1 \
     -U "$POSTGRES_USER" -d "${BASE:-$POSTGRES_DB}" \
     -v province="$PROVINCE" -v machine="$MACHINE" "$@"
 }
