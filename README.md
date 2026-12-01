@@ -175,6 +175,15 @@ scripts/tester_flux.sh                                # flux temps réel
 scripts/verifier.sh                                   # tous les critères d'acceptation
 ```
 
+Sur les données réelles, une seule contrainte d'ordre : les tuiles raster se choisissent d'après la zone d'étude, qui n'existe qu'une fois It1 construite (`telecharger_donnees.sh` reporte `raster` sinon, sans bloquer les autres jeux).
+
+```bash
+scripts/telecharger_donnees.sh osm firms firms_med ne   # firms_med est long : il peut tourner pendant la suite
+scripts/construire_base.sh it0 it1 it2                  # la zone d'étude existe à partir d'ici
+scripts/telecharger_donnees.sh raster
+scripts/construire_base.sh it3 it4 it5 it6
+```
+
 Sur le jeu d'essai, préfixer les commandes par `JEU=essai BASE=feuxsig_essai` (et démarrer pg_tileserv avec `TUILES_BASE=feuxsig_essai`). Restent manuels, comme le prévoit le plan : la validation de la province par l'encadrant, la clé FIRMS et une heure en mode API, le contrôle visuel dans QGIS, la restauration sur l'autre poste, la démonstration chronométrée.
 
 ## Arborescence

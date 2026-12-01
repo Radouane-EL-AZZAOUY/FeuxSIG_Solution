@@ -47,9 +47,17 @@ tuiles_zone() {   # tuiles_zone <format SQL de nom> <pas en degrés> : noms des 
                 generate_series(($2 * floor(ST_YMin(b) / $2))::int, ($2 * floor(ST_YMax(b) / $2))::int, $2) lat,
                 generate_series(($2 * floor(ST_XMin(b) / $2))::int, ($2 * floor(ST_XMax(b) / $2))::int, $2) lon"
 }
+zone_construite() {   # la zone d'étude existe-t-elle déjà dans la base (It1) ?
+  [ "$(requete "SELECT to_regclass('feuxsig.zone_etude') IS NOT NULL")" = t ] &&
+    [ "$(requete 'SELECT count(*) FROM feuxsig.zone_etude')" = 1 ]
+}
 jeu_raster() {
   local tuile
-  [ "$(requete 'SELECT count(*) FROM feuxsig.zone_etude')" = 1 ] || erreur "zone d'étude absente : construire It1 d'abord"
+  if ! zone_construite; then   # les tuiles dépendent de l'emprise de la zone : on reporte sans bloquer les autres jeux
+    avertir "raster reporté : les tuiles se choisissent d'après la zone d'étude, absente de la base ${BASE:-$POSTGRES_DB}"
+    REPORTES+=(raster)
+    return
+  fi
   for tuile in $(tuiles_zone 'Copernicus_DSM_COG_10_%s%s_00_%s%s_00_DEM' 1); do   # tuiles de 1°, 30 m
     telecharger "https://copernicus-dem-30m.s3.amazonaws.com/$tuile/$tuile.tif" "donnees/raster/dem/$tuile.tif" \
       "$LICENCE_DEM" 'MNT GLO-30'
@@ -79,8 +87,15 @@ jeu_ne() {
 }
 
 [ $# -gt 0 ] || erreur "jeux disponibles : $(declare -F | sed -n 's/^declare -f jeu_//p' | tr '\n' ' ')"
-for jeu in "$@"; do
+for jeu in "$@"; do   # noms vérifiés avant tout téléchargement
   declare -F "jeu_$jeu" > /dev/null || erreur "jeu inconnu : $jeu"
+done
+REPORTES=()
+for jeu in "$@"; do
   "jeu_$jeu"
 done
+if [ ${#REPORTES[@]} -gt 0 ]; then
+  avertir "à relancer après scripts/construire_base.sh it1 : scripts/telecharger_donnees.sh ${REPORTES[*]}"
+  exit 1
+fi
 reussite "téléchargements terminés : $*"

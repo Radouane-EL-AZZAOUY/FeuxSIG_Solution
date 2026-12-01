@@ -15,6 +15,7 @@ cd "$RACINE"
 # --- Journal (sur la sortie d'erreur, pour ne pas polluer les résultats)
 info()     { printf '\033[36m•\033[0m %s\n' "$*" >&2; }
 reussite() { printf '\033[32m✓\033[0m %s\n' "$*" >&2; }
+avertir()  { printf '\033[33m! %s\033[0m\n' "$*" >&2; }
 erreur()   { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 # --- Configuration : .env est la seule source des réglages
