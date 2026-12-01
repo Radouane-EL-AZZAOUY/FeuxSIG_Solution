@@ -4,7 +4,7 @@
 #   scripts/importer_firms_med.sh donnees/essai   jeu d'essai (firms_med/*.csv et sedona/regions_med.csv)
 source "$(dirname "$0")/lib/commun.sh"
 dossier=${1:-donnees}
-exiger_service db
+exiger_base
 
 shopt -s nullglob
 fichiers=("$dossier"/firms_med/*.csv)

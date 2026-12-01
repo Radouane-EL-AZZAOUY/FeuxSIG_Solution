@@ -32,3 +32,4 @@ controle_valeur '3 schémas brut, feuxsig et analyses' 3 \
 controle "4 Kafka : topic $KAFKA_TOPIC, $KAFKA_PARTITIONS partitions, rétention 7 jours" kafka_topic_conforme
 controle '5 outils d import : GDAL 3.x (PostgreSQL, OSM), raster2pgsql (GTiff)' outils_import_presents
 controle '6 Sedona : ST_Point(1, 2) renvoie POINT (1 2)' sedona_repond
+controle '7 mot de passe du .env accepté par la base (clients réseau : GDAL, Sedona, Python, QGIS)' mot_de_passe_accepte

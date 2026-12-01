@@ -3,7 +3,7 @@
 # Les shapefiles sont lus directement dans le zip Geofabrik (/vsizip/) : rien à décompresser.
 # Rejouable : -overwrite remplace chaque table brute.
 source "$(dirname "$0")/lib/commun.sh"
-exiger_service db
+exiger_base
 
 ZIP=donnees/osm/morocco-latest-free.shp.zip
 PBF=donnees/osm/morocco-latest.osm.pbf

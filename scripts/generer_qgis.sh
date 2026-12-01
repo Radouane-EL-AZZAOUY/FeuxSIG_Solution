@@ -4,7 +4,7 @@
 #   BASE=feuxsig_essai scripts/generer_qgis.sh  à partir d'une autre base (même service, autre contenu)
 # Le projet ne contient que le nom du service : il s'ouvre sur tout poste où scripts/configurer_service_pg.sh a tourné.
 source "$(dirname "$0")/lib/commun.sh"
-exiger_service db
+exiger_base
 
 python_qgis=${QGIS_PYTHON:-}
 if [ -z "$python_qgis" ]; then
