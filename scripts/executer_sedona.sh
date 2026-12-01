@@ -4,7 +4,7 @@
 #   scripts/executer_sedona.sh donnees/essai   jeu d'essai (scripts/generer_essai_med.sh)
 source "$(dirname "$0")/lib/commun.sh"
 dossier=${1:-donnees}
-exiger_service db
+exiger_base
 exiger_service sedona 'docker compose --profile bigdata up -d'
 
 espace=/opt/workspace/${dossier}

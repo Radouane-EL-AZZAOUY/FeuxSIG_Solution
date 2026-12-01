@@ -5,7 +5,7 @@
 # Entrées (scripts/telecharger_donnees.sh raster) : <dossier>/dem/*.tif, worldcover/*.tif, worldpop.tif
 #   scripts/preparer_raster.sh [dossier sous donnees/, défaut donnees/raster]
 source "$(dirname "$0")/lib/commun.sh"
-exiger_service db
+exiger_base
 
 SOURCE=${1:-donnees/raster}
 R=$DONNEES/${SOURCE#donnees/}

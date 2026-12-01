@@ -89,7 +89,7 @@ for arg in "$@"; do
 done
 [ ${#iterations[@]} -gt 0 ] || mapfile -t iterations < <(iterations_connues)
 
-exiger_service db
+exiger_base
 base=${BASE:-$POSTGRES_DB}
 if [ "$(BASE=postgres requete "SELECT count(*) FROM pg_database WHERE datname = '$base'")" != 1 ]; then
   info "création de la base $base"

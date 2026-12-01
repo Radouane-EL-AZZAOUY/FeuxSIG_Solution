@@ -8,7 +8,7 @@ acceleration=${1:-36000}
 DEBUT=2022-07-01
 FIN=2022-07-31
 REJEU=donnees/rejeu_2022_07.csv
-exiger_service db
+exiger_base
 exiger_service kafka 'docker compose --profile temps-reel up -d'
 PY=$(python_flux)
 export POSTGRES_DB=${BASE:-$POSTGRES_DB}   # le producteur et le consommateur visent la même base que les contrôles

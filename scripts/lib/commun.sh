@@ -50,6 +50,18 @@ exiger_service() {   # exiger_service <service> [commande de démarrage à sugg�
   service_actif "$1" || erreur "service $1 arrêté : ${2:-docker compose up -d $1}"
 }
 
+# Mot de passe : PostgreSQL ne lit POSTGRES_PASSWORD qu'à la création du volume. psql_db passe par la socket
+# locale du conteneur (sans mot de passe) ; GDAL, Sedona, Python et QGIS passent par le réseau, avec celui du .env.
+mot_de_passe_accepte() {   # connexion réseau (-h db, authentification par mot de passe) avec le mot de passe du .env
+  docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" db \
+    psql -X -h db -U "$POSTGRES_USER" -d postgres -tAc 'SELECT 1' > /dev/null 2>&1
+}
+exiger_base() {   # base démarrée et mot de passe du .env accepté (scripts dont les clients passent par le réseau)
+  exiger_service db
+  mot_de_passe_accepte ||
+    erreur "la base refuse POSTGRES_PASSWORD du .env (modifié après la création du volume ?) : scripts/changer_mot_de_passe.sh"
+}
+
 # --- Base : psql tourne dans le conteneur db, aucun client PostgreSQL n'est requis sur le poste.
 # Variables psql offertes à tous les scripts SQL : :'province' et :'machine'.
 # BASE=<nom> redirige vers une autre base (tests, restauration).
