@@ -27,6 +27,9 @@ donnees() {   # donnees vecteur|raster
   esac
 }
 jeu_essai() { info "tests/jeu_essai/$1.sql"; psql_db -1 -f - < "tests/jeu_essai/$1.sql"; }
+relancer_si_actif() {   # relancer_si_actif <service> : prise en compte des nouveaux objets de la base
+  if service_actif "$1"; then info "redémarrage de $1"; docker compose restart "$1" > /dev/null 2>&1; fi
+}
 
 # --- Étapes de chaque itération
 etapes_it0() {
@@ -71,6 +74,7 @@ etapes_it6() {
   sql optimisation/structure.sql          # tailles, forêts simplifiées pour l'affichage
   sql optimisation/risque_polygones.sql   # carte de risque vectorisée et découpée
   sql optimisation/tuiles.sql             # fonctions MVT publiées par pg_tileserv
+  relancer_si_actif tuiles                # pg_tileserv ne lit le catalogue des couches qu'au démarrage
   sql optimisation/partitions.sql         # mesure P1 : élagage des partitions
   sql optimisation/cluster.sql            # CLUSTER, puis R1 à R3 remesurées
 }
