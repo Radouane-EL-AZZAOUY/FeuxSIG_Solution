@@ -9,7 +9,9 @@ exiger_service sedona 'docker compose --profile bigdata up -d'
 
 espace=/opt/workspace/${dossier}
 info 'Sedona : chargement, trois stratégies de jointure, récurrence, écriture JDBC'
-docker compose exec -T -e PGDATABASE="${BASE:-$POSTGRES_DB}" sedona python3 /opt/workspace/sedona/01_recurrence.py \
+# Base et mot de passe passés à chaque appel : le conteneur garde ceux de son démarrage (.env modifié depuis ?)
+docker compose exec -T -e PGDATABASE="${BASE:-$POSTGRES_DB}" -e PGPASSWORD="$POSTGRES_PASSWORD" \
+  sedona python3 /opt/workspace/sedona/01_recurrence.py \
   --feux "$espace/firms_med/*.csv" --regions "$espace/sedona/regions_med.csv"
 
 executer_sql bigdata/coherence.sql
