@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>FeuxSIG · modèle GeoUML</title>
+  <link rel="icon" href="data:,">
+  <!-- Rendu du diagramme de docs/modele.md (seule source du modèle) pour l'image docs/modele.png :
+       node web/capturer.mjs docs/modele.html docs/modele.png --attente 6000 --page-entiere -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+  <style>
+    html, body { margin: 0; background: #ffffff; font-family: system-ui, sans-serif; }
+    #diagramme { padding: 24px; }
+    #diagramme svg { width: 1350px; height: auto; max-width: none; }
+  </style>
+</head>
+<body>
+<div id="diagramme"></div>
+<script>
+  fetch('modele.md').then(r => r.text()).then(async texte => {
+    const source = texte.match(/```mermaid\n([\s\S]*?)```/)[1];
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral' });
+    const { svg } = await mermaid.render('modele', source);
+    document.getElementById('diagramme').innerHTML = svg;
+  });
+</script>
+</body>
+</html>
