@@ -26,14 +26,22 @@ BEGIN
           FROM analyses.pente_cl p, analyses.vegetation_cl v, analyses.historique h) THEN
     RAISE EXCEPTION 'P, V et H ne sont pas alignés : refaire scripts/preparer_raster.sh';
   END IF;
+  -- Sans risque (hors zone, eau) = nodata 255 et non 0 : un 0 ressemble à une valeur, et le pilote PostGIS raster
+  -- de QGIS le convertit en 1, ce qui peignait la mer en « faible ». 255 reste hors de la palette des classes 1 à 4.
   DROP TABLE IF EXISTS analyses.risque;
   CREATE TABLE analyses.risque AS
   SELECT ST_SetBandNoDataValue(
-           ST_MapAlgebra(ARRAY[ROW(p.rast, 1), ROW(v.rast, 1), ROW(h.rast, 1)]::rastbandarg[],
-                         'analyses.risque_pondere(double precision[], integer[], text[])'::regprocedure,
-                         '8BUI', 'FIRST'),   -- emprise de P : H ne couvre que les cellules avec feu
-           1, 0) AS rast
+           ST_MapAlgebra(
+             ST_SetBandNoDataValue(
+               ST_MapAlgebra(ARRAY[ROW(p.rast, 1), ROW(v.rast, 1), ROW(h.rast, 1)]::rastbandarg[],
+                             'analyses.risque_pondere(double precision[], integer[], text[])'::regprocedure,
+                             '8BUI', 'FIRST'),   -- emprise de P : H ne couvre que les cellules avec feu
+               1, 0),                            -- les pixels sans résultat sortent à 0
+             1, '8BUI', '[rast]', 255),          -- recopiés, nodata réécrit en 255
+           1, 255) AS rast
   FROM analyses.pente_cl p, analyses.vegetation_cl v, analyses.historique h;
+  -- Métadonnées dans raster_columns (nodata, résolution, emprise) pour QGIS et les autres clients
+  PERFORM AddRasterConstraints(rastschema => 'analyses', rasttable => 'risque', rastcolumn => 'rast');
 END $$;
 
 SELECT analyses.calculer_risque();

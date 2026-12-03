@@ -15,7 +15,7 @@ scripts/construire_base.sh        # rejoue toutes les étapes depuis les scripts
 scripts/verifier.sh               # critères d'acceptation de toutes les itérations
 ```
 
-Si un PostgreSQL local occupe déjà le port 5432, mettre `POSTGRES_PORT=5434` (ou un autre port libre) dans `.env`.
+Si un PostgreSQL local occupe déjà le port 5432, mettre `POSTGRES_PORT=5434` (ou un autre port libre) dans `.env`. PostgreSQL ne lit `POSTGRES_PASSWORD` qu'à la création du volume : pour changer le mot de passe ensuite, modifier `.env` puis lancer `scripts/changer_mot_de_passe.sh` (il recrée aussi les conteneurs qui le portent).
 
 ## Architecture
 
@@ -48,7 +48,7 @@ Le dépôt applique les principes d'architecture propre (dépendances dirigées 
 docker compose up -d
 docker compose --profile temps-reel --profile bigdata up -d   # Kafka (topic créé automatiquement) et Sedona
 scripts/construire_base.sh it0                                # extensions et schémas
-scripts/verifier.sh it0                                       # contrôles 1 à 6
+scripts/verifier.sh it0                                       # contrôles 1 à 7
 ```
 
 Le contrôle 6 (Sedona) exécute `sedona/test_sedona.py` dans le conteneur ; le notebook `sedona/00_test_sedona.ipynb` lance le même test depuis JupyterLab. `raster2pgsql` n'existe pas dans l'image `postgis/postgis` : le contrôle 5 vérifie celui du poste (binaires PostGIS des labs).
@@ -112,7 +112,7 @@ Chaque étape est une fonction SQL réutilisée : `calculer_recurrence(année ex
 ### It4 · Big Data avec Sedona
 
 ```bash
-scripts/telecharger_donnees.sh firms_med ne   # VIIRS 2012-2025 des 22 pays du bassin (fichiers par pays) et Natural Earth
+scripts/telecharger_donnees.sh firms_med ne   # VIIRS S-NPP 2012-2025 et NOAA-20 2018-2025 des 22 pays du bassin, Natural Earth
 docker compose --profile bigdata up -d        # Spark, Sedona, JupyterLab (http://localhost:8888), interface Spark :4040
 scripts/construire_base.sh it4                # régions en WKT, Sedona, cohérence avec It3, même jointure dans PostGIS
 scripts/verifier.sh it4
@@ -155,7 +155,7 @@ scripts/construire_base.sh it6                   # structure, carte vectorisée,
 docker compose --profile web up -d               # pg_tileserv : http://localhost:7800
 python -m http.server 8080 --directory web       # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
 scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » du poste
-scripts/generer_qgis.sh                          # qgis/feuxsig.qgz et qgis/styles/*.qml, avec PyQGIS
+scripts/generer_qgis.sh                          # qgis/feuxsig.qgz, styles .qml et cartes du rapport, avec PyQGIS
 scripts/verifier.sh it6
 scripts/rapporter.sh mesures sedona latence validation qualite
 scripts/tester_sauvegarde.sh feuxsig_final       # sauvegarde finale, restauration, mêmes chiffres
@@ -163,7 +163,14 @@ scripts/tester_sauvegarde.sh feuxsig_final       # sauvegarde finale, restaurati
 
 Les trois couches web (`analyses.tuile_risque`, `tuile_douars`, `tuile_alertes`) sont des fonctions `(z, x, y) → bytea` publiées par pg_tileserv ; deux fonctions utilitaires portent une seule fois l'emprise et la géométrie des tuiles. La page MapLibre déclare chaque couche une fois (source et style) et rafraîchit les alertes toutes les 30 secondes. Le projet QGIS ne contient que le nom du service PostgreSQL : il s'ouvre sur tout poste où `configurer_service_pg.sh` a tourné, sans mot de passe dans le fichier.
 
-Le scénario de démonstration est dans [docs/demo.md](docs/demo.md) et le rapport dans [docs/rapport/rapport.md](docs/rapport/rapport.md).
+La page est contrôlée dans un vrai navigateur par `web/capturer.mjs` (Node 22 et Chrome ou Edge, sans fenêtre) : couches dessinées, aucune erreur de console (contrôle It6 n° 6). Le même outil produit les captures du rapport et de secours pour la démo :
+
+```bash
+node web/capturer.mjs web/index.html docs/rapport/images/carte_web.png --requete "centre=-5.95,35.15&zoom=9" --carte
+node web/capturer.mjs docs/modele.html docs/modele.png --attente 6000 --page-entiere   # diagramme GeoUML en image
+```
+
+Le scénario de démonstration est dans [docs/demo.md](docs/demo.md) et le rapport dans [docs/rapport/rapport.md](docs/rapport/rapport.md), avec ses cartes dans `docs/rapport/images/`.
 
 ## Reconstruire et vérifier tout le projet
 
@@ -202,9 +209,9 @@ Sur le jeu d'essai, préfixer les commandes par `JEU=essai BASE=feuxsig_essai` (
 ├─ tests/jeu_essai/         données synthétiques pour tester la chaîne sans téléchargement
 ├─ sedona/                  module Spark, script et notebooks (It4)
 ├─ kafka/                   flux temps réel en ports et adaptateurs, producteur, consommateur, tests (It5)
-├─ web/index.html           carte MapLibre en tuiles vectorielles (It6)
-├─ qgis/                    projet feuxsig.qgz, styles .qml, générateur PyQGIS (It6)
-└─ docs/                    modèle, mesures, qualité, validation, démo, rapport
+├─ web/                     carte MapLibre en tuiles vectorielles, capturer.mjs (contrôle et captures) (It6)
+├─ qgis/                    projet feuxsig.qgz, styles .qml, générateur et cartes PyQGIS (It6)
+└─ docs/                    modèle (et modele.png), mesures, qualité, validation, démo, rapport et ses images
 ```
 
 ## Règles de travail

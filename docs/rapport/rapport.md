@@ -1,10 +1,10 @@
 # FeuxSIG — rapport de projet
 
-Projet du module de données spatiales (ILISI3, FSTM). Les chiffres cités renvoient aux documents régénérés depuis la base : [mesures](../mesures.md), [qualité](../qualite.md), [validation](../validation.md). Ils sont à reporter ici une fois la chaîne rejouée sur les données réelles de la province retenue.
+Projet du module de données spatiales (ILISI3, FSTM), province de Larache. Tous les chiffres viennent de la chaîne rejouée sur les données réelles (machine : AMD Ryzen 5 5600U, 23 Go, Docker 11 Go) ; ils sont régénérés depuis la base dans [mesures.md](../mesures.md), [qualite.md](../qualite.md) et [validation.md](../validation.md). Les 42 critères d'acceptation des itérations It0 à It6 sont atteints (`scripts/verifier.sh`).
 
 ## 1. Contexte et objectif
 
-Chaque été, les forêts et les maquis du Rif occidental brûlent, souvent à proximité de douars isolés et loin des casernes de la protection civile. FeuxSIG rassemble, pour une province (Larache ou Chefchaouen), les feux détectés par satellite depuis 2012, les forêts, les douars, les routes, les casernes et les plans d'eau, et en tire trois produits : l'historique des feux (F3), une carte de risque à 100 m (F4) et la liste des douars exposés classés par priorité (F5). Une chaîne temps réel (F7) transforme chaque nouvelle détection en alertes pour les douars proches ; une carte web (F6) diffuse le tout.
+Chaque été, les forêts et les maquis du Rif occidental brûlent, souvent près de douars isolés et loin des casernes de la Protection civile. FeuxSIG rassemble pour la province de Larache les feux détectés par satellite depuis 2012, les forêts, les douars, les routes, les casernes et les plans d'eau, et en tire trois produits : l'historique des feux (F3), une carte de risque à 100 m (F4) et la liste des douars exposés classés par priorité (F5). Une chaîne temps réel (F7) transforme chaque nouvelle détection en alertes pour les douars à moins de 2 km ; une carte web en tuiles vectorielles (F6) diffuse le tout.
 
 ## 2. Architecture
 
@@ -28,68 +28,93 @@ flowchart LR
   AN --> QGIS[QGIS]
 ```
 
-Les données suivent trois couches, sans retour en arrière : `brut` reçoit les imports tels quels, `feuxsig` le modèle propre en EPSG:32629, `analyses` tout ce qui se recalcule. Un seul script, `sql/02_transformer.sql`, passe de la première à la deuxième. Tout se reconstruit depuis une base vide par `scripts/construire_base.sh`, et les critères d'acceptation de chaque itération se vérifient par `scripts/verifier.sh`.
+Les données suivent trois couches, sans retour en arrière : `brut` reçoit les imports tels quels, `feuxsig` le modèle propre en EPSG:32629, `analyses` tout ce qui se recalcule. Un seul script, `sql/02_transformer.sql`, passe de la première à la deuxième. Tout se reconstruit depuis une base vide par `scripts/construire_base.sh` ; un jeu d'essai synthétique (`JEU=essai`) rejoue toute la chaîne sans téléchargement.
 
-Le code applique les principes SOLID et DRY : une bibliothèque Bash unique (`scripts/lib/commun.sh`) pour la configuration, la base et les outils ; des étapes et des contrôles déclarés par itération, sans toucher au moteur ; des fonctions SQL partagées (conversions, mesure, récurrence, risque) ; un flux Python en ports et adaptateurs, dont les cas d'utilisation se testent sans Kafka ni base.
+Le code applique les principes SOLID et DRY : une bibliothèque Bash unique (`scripts/lib/commun.sh`) pour la configuration, la base et les outils ; des étapes et des contrôles déclarés par itération, sans toucher au moteur ; des fonctions SQL partagées (conversions, mesure, récurrence, risque, tuiles) ; un flux Python en ports et adaptateurs, dont les cas d'utilisation se testent sans Kafka ni base (31 tests).
 
 ## 3. Données
 
-| Couche | Source | Traitement |
+| Couche | Source | Volume dans la zone |
 | --- | --- | --- |
-| Limites, forêts, douars, routes, casernes, plans d'eau | OpenStreetMap (Geofabrik, ODbL) | filtres de classes, `ST_MakeValid`, reprojection, zone = province + 10 km |
-| Feux 2012-2025 | NASA FIRMS, VIIRS S-NPP | reprojection, anti-doublon, partition par année |
-| Relief, occupation du sol, population | Copernicus DEM GLO-30, ESA WorldCover 2021, WorldPop 2020 | grille commune de 100 m |
-| Archive du bassin méditerranéen | FIRMS, 22 pays | Sedona |
+| Province, communes | OpenStreetMap (Geofabrik, ODbL) | 1 province (2 734 km²), 51 communes ; zone d'étude = province + 10 km = 5 493 km² |
+| Douars, forêts, routes, plans d'eau | OpenStreetMap | 1 075 douars, 416 forêts et maquis, 16 860 tronçons de route, 16 plans d'eau d'au moins 1 ha |
+| Casernes | OpenStreetMap, saisie manuelle | 1 seule caserne (Larache ville) : voir les limites |
+| Feux 2012-2025 | NASA FIRMS, VIIRS S-NPP | 3 456 détections, dont 1 052 en 2022 |
+| Relief, occupation du sol, population | Copernicus DEM GLO-30, ESA WorldCover 2021, WorldPop 2020 | grille commune de 100 m, 907 × 809 pixels |
+| Archive du bassin méditerranéen | FIRMS, S-NPP 2012-2025 et NOAA-20 2018-2025, 22 pays | 6 892 056 détections |
 
-Le rapport qualité ([qualite.md](../qualite.md)) vérifie pour chaque table : aucune géométrie invalide ou vide, un seul SRID (32629). Les casernes absentes d'OSM sont complétées à la main, avec leur source.
+Le rapport qualité vérifie pour chaque table : 0 géométrie invalide, 0 vide, un seul SRID (32629). Toutes les sources sont tracées, avec date et licence, dans [SOURCES.md](../../donnees/SOURCES.md).
 
 ## 4. Modèle
 
-Le modèle GeoUML du cahier des charges est implanté tel quel ([modele.md](../modele.md)), avec un changement : `point_eau` devient `plan_eau` (polygone et surface), car OSM décrit des lacs et des retenues. La table `feu` est partitionnée par année et porte une contrainte d'unicité qui rend tous les imports rejouables. Le schéma des résultats s'appelle `analyses` : `analyse` est un mot réservé de PostgreSQL.
+![Modèle GeoUML du schéma feuxsig](../modele.png)
+
+Le modèle du cahier des charges est implanté tel quel ([modele.md](../modele.md)), avec un changement : `point_eau` devient `plan_eau` (polygone et surface), car OSM décrit des lacs et des retenues. La table `feu` est partitionnée par année et porte une contrainte d'unicité qui rend tous les imports rejouables. Le schéma des résultats s'appelle `analyses` : `analyse` est un mot réservé de PostgreSQL.
 
 ## 5. Analyses vectorielles (F3, F5)
 
-- Feux par forêt (`ST_Within`), part des détections hors forêt, zones détectées par année (union de tampons de 187 m, la moitié d'un pixel VIIRS).
-- Routes coupées : `ST_Crosses` entre routes et zones détectées ; la matrice DE-9IM d'un cas (`ST_Relate`) montre l'intérieur de la route à la fois dans la zone et hors d'elle.
-- Douars exposés : distance à la forêt, à la caserne, au plan d'eau et à la route les plus proches, par recherche KNN (`<->`) servie par les index GiST.
+![Zones détectées et forêts](images/historique_feux.png)
 
-Les index GiST divisent le temps de la requête R1 (feux par forêt) par un facteur que [mesures.md](../mesures.md) donne pour la machine utilisée ; les plans passent de `Seq Scan` à `Index Scan`.
+- **Historique** : 2022 est de loin l'année la plus forte, avec 9 348 ha de zones détectées (tampons de 187 m, la moitié d'un pixel VIIRS), contre 975 à 4 047 ha les autres années. 61,7 % des détections tombent hors des forêts OSM ; d'après WorldCover, celles-ci se répartissent entre prairies (45 %), cultures (26 %, brûlages agricoles probables) et arbres ou arbustes (27 %) que la couche OSM des forêts ne contient pas. OSM sous-estime donc la végétation combustible, ce qui justifie de prendre WorldCover pour la couche V de la carte de risque.
+- **Routes coupées** : 1 014 routes traversent au moins une zone détectée (1 313 couples année × route) ; toutes les matrices DE-9IM (`ST_Relate`) vérifient le motif `T*T******` de `ST_Crosses` (la route a une partie dans la zone et une partie dehors).
+- **Douars exposés** : distances par recherche KNN (`<->`) servie par les index GiST. Distance médiane à la forêt la plus proche : 1 140 m ; 503 douars sont à moins de 1 km d'une forêt.
+
+![Douars selon la distance à la caserne](images/douars_distance_caserne.png)
+
+La distance médiane d'un douar à la caserne est de 41 km : avec une seule caserne connue, presque toute la province est à plus de 20 km des secours. C'est la principale limite des résultats actuels (section 12).
 
 ## 6. Carte de risque (F4)
 
-Trois couches sur la même grille : pente (P, `ST_Slope` puis `ST_Reclass`), combustibilité de la végétation (V, `ST_Reclass` des classes WorldCover) et récurrence des feux (H, nombre d'années avec feu par cellule de 1 km, converti en raster aligné par `ST_AsRaster`). `ST_MapAlgebra` les combine pixel à pixel : risque = arrondi(0,3 P + 0,4 V + 0,3 H), en quatre classes. Chaque douar reçoit sa classe (`ST_Value`), sa population à moins de 500 m (`ST_SummaryStats` sur `ST_Clip`) et un rang de priorité (classe, éloignement des secours, population).
+![Carte de risque et douars prioritaires](images/carte_risque.png)
+
+Trois couches sur la même grille de 100 m : pente (P, `ST_Slope` puis `ST_Reclass`), combustibilité de la végétation (V, `ST_Reclass` des classes WorldCover) et récurrence des feux (H, nombre d'années avec feu par cellule de 1 km, converti en raster aligné par `ST_AsRaster`). `ST_MapAlgebra` les combine pixel à pixel : risque = arrondi(0,3 P + 0,4 V + 0,3 H). Répartition : classe 1 27,4 %, classe 2 64,3 %, classe 3 8,3 %, classe 4 62 pixels seulement (la pondération et l'arrondi rendent la classe 4 très rare). 58 douars sur 1 075 sont en classe 3 ou 4 ; chacun reçoit aussi sa population à moins de 500 m (`ST_SummaryStats` sur `ST_Clip`) et un rang de priorité.
 
 ## 7. Validation
 
-La carte est recalculée sans 2022 puis confrontée aux feux de 2022 situés à moins de 1 km d'une forêt : on compare la part de ces feux tombant en classe 3 ou 4 à la part de surface classée 3 ou 4. Le rapport des deux, le gain, est donné dans [validation.md](../validation.md) ; un gain nettement supérieur à 1 signifie que la carte concentre bien le risque.
+La carte est recalculée sans 2022, puis confrontée aux 954 feux de 2022 situés à moins de 1 km d'une forêt : 20,6 % d'entre eux tombent en classe 3 ou 4, qui ne couvre que 6,4 % de la surface. Le gain est de 3,2 : la carte concentre le risque trois fois mieux que le hasard. La majorité des feux de 2022 restent toutefois en classe 2, ce qui plaide pour une pondération mieux calibrée (section 13).
 
 ## 8. Big Data avec Sedona
 
-L'archive VIIRS des 22 pays du bassin (plusieurs millions de détections) est jointe aux régions Natural Earth avec trois stratégies : diffusion des régions (`BroadcastIndexJoin`), puis partitionnement spatial KDB-Tree et Quad-Tree (`RangeJoin`). Les trois donnent le même total. La récurrence par cellule de 1 km sur la zone, calculée par Sedona et renvoyée dans PostGIS par JDBC, est identique cellule par cellule à celle de PostGIS, et la couche H reconstruite depuis Sedona donne la même carte. Sur une seule machine, Sedona n'écrase pas PostGIS indexé : Spark paie un coût fixe que seul un volume plus grand ou un cluster amortit ([mesures.md](../mesures.md)).
+| Moteur, stratégie | Temps (s) | Opérateur |
+| --- | --- | --- |
+| Sedona, diffusion des régions | 10,9 | `BroadcastIndexJoin` |
+| Sedona, Quad-Tree | 127,3 | `RangeJoin` |
+| Sedona, KDB-Tree | 159,9 | `RangeJoin` |
+| PostGIS indexé | 62,8 | Nested Loop + Index Scan |
+
+Jointure des 6,9 millions de détections avec les 879 régions Natural Earth, seconde exécution. Les trois stratégies donnent le même total (6 851 127 détections jointes). La diffusion gagne : les régions tiennent en mémoire, chaque tâche les reçoit avec leur index et Spark occupe les 12 fils, d'où un facteur 5,8 sur PostGIS. Le partitionnement spatial paie la redistribution de 6,9 millions de points sans rien y gagner sur un seul poste ; il ne devient utile que sur un cluster ou avec des polygones trop lourds à diffuser. La récurrence par cellule de 1 km calculée par Sedona et renvoyée par JDBC est identique, cellule par cellule (1 234 cellules), à celle de PostGIS, et la couche H reconstruite depuis Sedona donne la même carte.
 
 ## 9. Temps réel avec Kafka
 
-Le producteur interroge l'API FIRMS toutes les 15 minutes (ou rejoue une période passée, accélérée), publie chaque nouvelle détection en JSON sur le topic `detections_feux` ; le consommateur l'enregistre et crée en une transaction les alertes des douars à moins de 2 km, puis valide l'offset. Livraison « au moins une fois » et enregistrement idempotent donnent une détection une seule fois en base : l'essai qui tue le consommateur au milieu du rejeu de juillet 2022 retrouve exactement les mêmes feux et alertes qu'un rejeu sans interruption, et le calcul en lot ne trouve aucune alerte manquante. La latence de notre chaîne reste de l'ordre de la seconde, loin de l'objectif de 5 minutes.
+Le producteur interroge l'API FIRMS toutes les 15 minutes (ou rejoue une période passée, accélérée) et publie chaque détection en JSON sur le topic `detections_feux` ; le consommateur enregistre le feu et crée en une transaction les alertes des douars à moins de 2 km, puis valide l'offset. Le rejeu de juillet 2022 envoie 870 détections et crée 2 611 alertes. Tuer le consommateur au milieu du rejeu donne exactement les mêmes nombres, et le calcul en lot ne trouve aucune alerte manquante : livraison « au moins une fois » et enregistrement idempotent font qu'une détection est enregistrée une seule fois. Latence de notre chaîne (message produit → alerte en base) : médiane 0,96 s, 95e centile 1,47 s ; 2,56 s avec l'arrêt brutal, grâce à une reprise des partitions en 10 s.
 
 ## 10. Optimisations
 
 | Couche | Mesure | Effet |
 | --- | --- | --- |
-| Index GiST | R1 à R3 sans puis avec index | temps et blocs lus dans [mesures.md](../mesures.md) |
-| Partitionnement | P1 : été 2022 | seule `feu_2022` est lue (élagage) |
-| `CLUSTER` | R1 à R3 après réordonnancement | moins de blocs lus ; l'effet grandit avec le volume |
-| Structure | forêts simplifiées, carte de risque découpée (`ST_Subdivide`) | tuiles plus légères et plus rapides |
+| Index GiST | R1 (feux par forêt), R2 (douars à 1 km d'une forêt) | R1 : 977 → 52 ms, blocs lus 587 732 → 11 600 ; R2 : 786 → 11 ms |
+| Partitionnement | P1 : détections de l'été 2022 | seule `feu_2022` est lue ; 17 blocs au lieu de 68 pour la table non partitionnée |
+| `CLUSTER` | R1 à R3 après réordonnancement | R1 : 52 → 32 ms, 11 600 → 11 257 blocs ; effet faible sur des tables de cette taille |
+| Structure | `ST_SimplifyPreserveTopology`, `ST_Subdivide` | forêts d'affichage : 56 752 → 32 672 sommets (−42 %) ; carte de risque en 8 408 morceaux de 256 sommets au plus ; routes coupées : plus de 10 min → 1 s |
 
-## 11. Limites
+R3 (caserne la plus proche) reste en parcours séquentiel : avec une seule ligne dans `caserne`, lire la table coûte moins que l'index, et l'optimiseur a raison.
 
-- FIRMS détecte des points chauds de 375 m : la surface « détectée » n'est pas la surface brûlée, et une partie des détections hors forêt sont des brûlages agricoles.
-- OSM est incomplet (maquis, casernes) ; WorldCover le complète pour la végétation, une saisie manuelle pour les casernes.
+## 11. Diffusion
+
+![Carte web en tuiles vectorielles](images/carte_web.png)
+
+Trois couches publiées par pg_tileserv sous forme de fonctions MVT (risque, douars, alertes des dernières 24 heures), affichées par MapLibre et rafraîchies toutes les 30 secondes ; la tuile de risque au centre de la province au niveau 10 pèse 99 Ko. Le même contenu existe en projet QGIS (`qgis/feuxsig.qgz`, sans mot de passe : connexion par service PostgreSQL). Le contrôle de la page passe par un vrai navigateur sans fenêtre : 8 549 polygones de risque, 1 075 douars et 2 611 alertes dessinés, aucune erreur de console.
+
+## 12. Limites
+
+- **Casernes** : OSM n'en connaît qu'une dans toute la zone ; un centre de la Protection civile existe pourtant à Ksar El Kébir ([Hespress, 2024](https://www.hespress.com/1323163-1323163.html)). Les distances à la caserne (médiane 41 km) et donc le rang des douars prioritaires sont surestimés tant que `donnees/casernes_complement.csv` n'est pas complété.
+- FIRMS détecte des points chauds de 375 m : la surface « détectée » n'est pas la surface brûlée, et une partie des détections (un quart de celles hors forêt tombent en cultures) sont des brûlages agricoles.
+- La couche OSM des forêts est incomplète : 27 % des détections hors forêt OSM tombent en arbres ou arbustes selon WorldCover. Les analyses vectorielles fondées sur `feuxsig.foret` (F3, distance à la forêt) en sont affectées ; la carte de risque, fondée sur WorldCover, ne l'est pas.
 - La pondération du risque est fixée a priori et validée sur une seule saison.
-- La distance aux casernes est à vol d'oiseau, pas par la route.
+- Les distances sont à vol d'oiseau, pas par la route.
 
-## 12. Pistes
+## 13. Pistes
 
-- Distances réseau (pgRouting) entre casernes et douars.
-- Pondération apprise sur plusieurs saisons, validation croisée année par année.
-- Indice de sécheresse ou météo du jour dans le risque, pour une carte quotidienne.
-- Consommateur et producteur en conteneurs, supervision du retard du consommateur (lag).
+- Compléter les casernes, puis calculer des distances réseau (pgRouting) entre casernes et douars.
+- Calibrer la pondération sur plusieurs saisons, validation croisée année par année ; ajouter un indice de sécheresse ou la météo du jour pour une carte quotidienne.
+- Consommateur et producteur en conteneurs, supervision du retard du consommateur.

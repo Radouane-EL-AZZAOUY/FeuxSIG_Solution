@@ -107,14 +107,19 @@ jeu_raster() {
     donnees/raster/worldpop.tif "$LICENCE_CC_BY, WorldPop" 'population 2020, 100 m (≈ 270 Mo)'
 }
 
-# --- It4 : archive VIIRS S-NPP 2012-2025 du bassin méditerranéen, par pays (téléchargement direct, sans attente
-# de la demande d'archive FIRMS) et régions Natural Earth pour la jointure spatiale
+# --- It4 : archive VIIRS du bassin méditerranéen comme le prévoit le plan, S-NPP 2012-2025 plus NOAA-20 depuis
+# 2018, par pays (téléchargement direct, sans attente de la demande d'archive FIRMS) ; régions Natural Earth.
+# Nom FIRMS du produit:première année:nom lisible. NOAA-20 s'appelle viirs-jpss1 chez FIRMS (satellite « N20»).
+readonly PRODUITS_VIIRS=(viirs-snpp:2012:S-NPP viirs-jpss1:2018:NOAA-20)
 jeu_firms_med() {
-  local pays annee
-  for pays in "${PAYS_MED[@]#*:}"; do
-    for annee in $(seq 2012 2025); do
-      telecharger "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/$annee/viirs-snpp_${annee}_${pays}.csv" \
-        "donnees/firms_med/viirs-snpp_${annee}_${pays}.csv" "$LICENCE_FIRMS" "VIIRS S-NPP, $pays, $annee"
+  local produit nom debut libelle pays annee
+  for produit in "${PRODUITS_VIIRS[@]}"; do
+    IFS=: read -r nom debut libelle <<< "$produit"
+    for pays in "${PAYS_MED[@]#*:}"; do
+      for annee in $(seq "$debut" 2025); do
+        telecharger "https://firms.modaps.eosdis.nasa.gov/data/country/$nom/$annee/${nom}_${annee}_${pays}.csv" \
+          "donnees/firms_med/${nom}_${annee}_${pays}.csv" "$LICENCE_FIRMS" "VIIRS $libelle, $pays, $annee"
+      done
     done
   done
 }

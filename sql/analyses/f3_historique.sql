@@ -32,11 +32,30 @@ FROM (SELECT extract(year FROM date_acq)::int AS annee,
 CREATE INDEX IF NOT EXISTS zones_detectees_geom_gist ON analyses.zones_detectees USING GIST (geom);
 ANALYZE analyses.zones_detectees;
 
--- 4. Routes qui traversent une zone détectée (ST_Crosses : la route entre dans la zone et en ressort)
+-- 4. Zones découpées en morceaux de 256 sommets au plus (ST_Subdivide). Chaque zone annuelle est un multipolygone
+--    géant qui couvre presque toute la province : son index GiST ne trie rien et chaque route le teste en entier
+--    (58 s pour une seule année sur les données réelles). Sur les morceaux, l'index retrouve tout de suite les routes voisines.
+CREATE TABLE IF NOT EXISTS analyses.zones_detectees_morceaux (
+  annee INT NOT NULL,
+  geom  GEOMETRY(MultiPolygon, 32629) NOT NULL);
+TRUNCATE analyses.zones_detectees_morceaux;   -- vider plutôt que supprimer : la vue routes_coupees en dépend
+INSERT INTO analyses.zones_detectees_morceaux (annee, geom)
+SELECT annee, ST_Multi(ST_Subdivide(geom, 256)) FROM analyses.zones_detectees;
+CREATE INDEX IF NOT EXISTS zones_detectees_morceaux_geom_gist ON analyses.zones_detectees_morceaux USING GIST (geom);
+ANALYZE analyses.zones_detectees_morceaux;
+
+-- 5. Routes qui traversent une zone détectée (ST_Crosses : la route entre dans la zone et en ressort).
+--    Chaque route n'est comparée qu'à l'union des morceaux qu'elle touche : cette zone locale contient toute la
+--    partie de la zone que la route rencontre, donc ST_Crosses et la matrice DE-9IM sont les mêmes qu'avec la zone
+--    entière (vérifié : 54 routes en 2025 dans les deux cas), en 1 s pour les 14 années au lieu de plus de 10 min.
 CREATE OR REPLACE VIEW analyses.routes_coupees AS
-SELECT z.annee, r.id_route, r.nom, r.type_route,
-       ST_Relate(r.geom, z.geom) AS matrice_de9im
-FROM analyses.zones_detectees z JOIN feuxsig.route r ON ST_Crosses(r.geom, z.geom);
+SELECT c.annee, r.id_route, r.nom, r.type_route,
+       ST_Relate(r.geom, c.zone_locale) AS matrice_de9im
+FROM (SELECT m.annee, r.id_route, ST_Union(m.geom) AS zone_locale
+      FROM analyses.zones_detectees_morceaux m JOIN feuxsig.route r ON ST_Intersects(r.geom, m.geom)
+      GROUP BY m.annee, r.id_route) c
+JOIN feuxsig.route r USING (id_route)
+WHERE ST_Crosses(r.geom, c.zone_locale);
 
 -- Lecture d'une matrice DE-9IM (ligne / surface), par exemple 1010F0212 :
 --   position 1 (intérieur ∩ intérieur) = 1 et position 3 (intérieur ∩ extérieur) = 1

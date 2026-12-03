@@ -33,6 +33,7 @@ Chaque couche est affichée sur un fond OSM ; noter ici les anomalies constatée
 
 | Couche | Anomalie | Traitement |
 | --- | --- | --- |
+| Casernes | Une seule caserne dans OSM pour toute la zone (Larache ville) : ni les POI Geofabrik ni le `.pbf` complet (`amenity=fire_station`, `emergency=*`, noms « Protection civile ») n'en contiennent d'autre. Un centre de la Protection civile existe pourtant à Ksar El Kébir ([Hespress, 2024](https://www.hespress.com/1323163-1323163.html)), sans position publiée. | À saisir dans `donnees/casernes_complement.csv` (nom, latitude, longitude, source) d'après le commandement provincial ou un relevé sur place ; d'ici là, les distances à la caserne (F5) sont surestimées loin de Larache. |
 
 ## Signature
 
