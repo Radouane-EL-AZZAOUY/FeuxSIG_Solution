@@ -32,3 +32,13 @@ controle_vrai   'Carte vectorisée : classes 1 à 4, morceaux de 256 sommets au 
   "SELECT bool_and(classe BETWEEN 1 AND 4) AND max(ST_NPoints(geom)) <= 256 FROM analyses.risque_polygones"
 controle        'Tuiles : pg_tileserv répond au centre de la province (code 200, tuile non vide)' tuile_centre_conforme
 controle        'Projet QGIS généré (qgis/feuxsig.qgz)' test -s qgis/feuxsig.qgz
+
+# Page web dans un vrai navigateur (Chrome ou Edge sans fenêtre) : couches dessinées, aucune erreur de console
+if command -v node > /dev/null; then
+  centre=$(requete "SELECT 'centre=' || round(ST_X(c)::numeric, 3) || ',' || round(ST_Y(c)::numeric, 3) || '&zoom=9'
+                    FROM (SELECT ST_Transform(ST_PointOnSurface(geom), 4326) AS c FROM feuxsig.province) p")
+  controle      'Page web : risque, douars et alertes dessinés, aucune erreur de console' \
+    node web/capturer.mjs web/index.html donnees/.capture_controle.png --carte --requete "$centre"
+else
+  printf '  \033[90mPage web : Node absent, à vérifier dans un navigateur (README, It6)\033[0m\n'
+fi

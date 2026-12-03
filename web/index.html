@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FeuxSIG · carte du risque</title>
+  <link rel="icon" href="data:,">
   <!-- F6 · Carte web en tuiles vectorielles MVT (pg_tileserv) · It6 · A
        Lancer : docker compose --profile web up -d, puis python -m http.server 8080 --directory web
        Paramètres d'adresse facultatifs : ?tuiles=http://localhost:7800&centre=-6.0,35.1&zoom=9 -->
@@ -73,14 +74,17 @@ carte.on('load', () => {
     carte.addSource(id, { type: 'vector', tiles: urlTuiles(c.fonction) });
     carte.addLayer({ id, type: c.type, source: id, 'source-layer': `analyses.${c.fonction}`, paint: c.paint });
   }
-  rafraichirAlertes();
+  afficherEtat();   // pas de rafraîchissement immédiat : il annulerait les tuiles d'alertes en cours de chargement
   setInterval(rafraichirAlertes, RAFRAICHISSEMENT_MS);
 });
 
 function rafraichirAlertes() {
   carte.getSource('alertes').setTiles(urlTuiles('tuile_alertes', `?t=${Date.now()}`));
+  afficherEtat();
+}
+function afficherEtat() {
   document.getElementById('etat').textContent =
-    `Alertes rafraîchies à ${new Date().toLocaleTimeString('fr-FR')} (toutes les ${RAFRAICHISSEMENT_MS / 1000} s)`;
+    `Alertes chargées à ${new Date().toLocaleTimeString('fr-FR')}, rafraîchies toutes les ${RAFRAICHISSEMENT_MS / 1000} s`;
 }
 
 document.querySelectorAll('[data-couche]').forEach(caseACocher => caseACocher.addEventListener('change', () =>
