@@ -38,7 +38,7 @@ Le code applique les principes SOLID et DRY : une bibliothèque Bash unique (`sc
 | --- | --- | --- |
 | Province, communes | OpenStreetMap (Geofabrik, ODbL) | 1 province (2 734 km²), 51 communes ; zone d'étude = province + 10 km = 5 493 km² |
 | Douars, forêts, routes, plans d'eau | OpenStreetMap | 1 075 douars, 416 forêts et maquis, 16 860 tronçons de route, 16 plans d'eau d'au moins 1 ha |
-| Casernes | OpenStreetMap, saisie manuelle | 1 seule caserne (Larache ville) : voir les limites |
+| Casernes | OpenStreetMap, complément manuel | 2 : Larache (OSM) et Ksar El Kébir (existence sourcée, position approchée au centre-ville) |
 | Feux 2012-2025 | NASA FIRMS, VIIRS S-NPP | 3 456 détections, dont 1 052 en 2022 |
 | Relief, occupation du sol, population | Copernicus DEM GLO-30, ESA WorldCover 2021, WorldPop 2020 | grille commune de 100 m, 907 × 809 pixels |
 | Archive du bassin méditerranéen | FIRMS, S-NPP 2012-2025 et NOAA-20 2018-2025, 22 pays | 6 892 056 détections |
@@ -61,7 +61,7 @@ Le modèle du cahier des charges est implanté tel quel ([modele.md](../modele.m
 
 ![Douars selon la distance à la caserne](images/douars_distance_caserne.png)
 
-La distance médiane d'un douar à la caserne est de 41 km : avec une seule caserne connue, presque toute la province est à plus de 20 km des secours. C'est la principale limite des résultats actuels (section 12).
+La distance médiane d'un douar à la caserne la plus proche est de 31 km (41 km avec la seule caserne d'OSM). 742 douars sur 1 075 restent à plus de 20 km des secours, presque tous dans l'est de la province, loin de Larache comme de Ksar El Kébir : les premiers rangs de priorité (Beni Ratène, Menassera, à plus de 59 km) viennent de là.
 
 ## 6. Carte de risque (F4)
 
@@ -86,18 +86,20 @@ Jointure des 6,9 millions de détections avec les 879 régions Natural Earth, se
 
 ## 9. Temps réel avec Kafka
 
-Le producteur interroge l'API FIRMS toutes les 15 minutes (ou rejoue une période passée, accélérée) et publie chaque détection en JSON sur le topic `detections_feux` ; le consommateur enregistre le feu et crée en une transaction les alertes des douars à moins de 2 km, puis valide l'offset. Le rejeu de juillet 2022 envoie 870 détections et crée 2 611 alertes. Tuer le consommateur au milieu du rejeu donne exactement les mêmes nombres, et le calcul en lot ne trouve aucune alerte manquante : livraison « au moins une fois » et enregistrement idempotent font qu'une détection est enregistrée une seule fois. Latence de notre chaîne (message produit → alerte en base) : médiane 0,96 s, 95e centile 1,47 s ; 2,56 s avec l'arrêt brutal, grâce à une reprise des partitions en 10 s.
+Le producteur interroge l'API FIRMS toutes les 15 minutes (ou rejoue une période passée, accélérée) et publie chaque détection en JSON sur le topic `detections_feux` ; le consommateur enregistre le feu et crée en une transaction les alertes des douars à moins de 2 km, puis valide l'offset. Le rejeu de juillet 2022 envoie 870 détections et crée 2 611 alertes. Tuer le consommateur au milieu du rejeu donne exactement les mêmes nombres, et le calcul en lot ne trouve aucune alerte manquante : livraison « au moins une fois » et enregistrement idempotent font qu'une détection est enregistrée une seule fois. Latence de notre chaîne (message produit → alerte en base) : médiane 0,87 s, 95e centile 1,40 s ; 2,33 s avec l'arrêt brutal, grâce à une reprise des partitions en 10 s.
+
+Le mode API n'a pas tourné en direct pendant une heure : hors saison des feux, il n'aurait rien détecté dans la province, et la démonstration utilise le rejeu, comme le prévoit le plan pour ce cas. Le client de l'API FIRMS est couvert par les tests unitaires (requêtes par produit, emprise, réponses d'erreur de la clé) ; il suffit d'une clé `FIRMS_MAP_KEY` dans `.env` pour le lancer (`producteur.py api`).
 
 ## 10. Optimisations
 
 | Couche | Mesure | Effet |
 | --- | --- | --- |
-| Index GiST | R1 (feux par forêt), R2 (douars à 1 km d'une forêt) | R1 : 977 → 52 ms, blocs lus 587 732 → 11 600 ; R2 : 786 → 11 ms |
+| Index GiST | R1 (feux par forêt), R2 (douars à 1 km d'une forêt) | R1 : 810 → 53 ms, blocs lus 587 741 → 11 385 ; R2 : 1 013 → 12 ms |
 | Partitionnement | P1 : détections de l'été 2022 | seule `feu_2022` est lue ; 17 blocs au lieu de 68 pour la table non partitionnée |
-| `CLUSTER` | R1 à R3 après réordonnancement | R1 : 52 → 32 ms, 11 600 → 11 257 blocs ; effet faible sur des tables de cette taille |
+| `CLUSTER` | R1 à R3 après réordonnancement | R1 : 53 → 28 ms, 11 385 → 11 244 blocs ; effet faible sur des tables de cette taille |
 | Structure | `ST_SimplifyPreserveTopology`, `ST_Subdivide` | forêts d'affichage : 56 752 → 32 672 sommets (−42 %) ; carte de risque en 8 408 morceaux de 256 sommets au plus ; routes coupées : plus de 10 min → 1 s |
 
-R3 (caserne la plus proche) reste en parcours séquentiel : avec une seule ligne dans `caserne`, lire la table coûte moins que l'index, et l'optimiseur a raison.
+R3 (caserne la plus proche) reste en parcours séquentiel : avec deux lignes dans `caserne`, lire la table coûte moins que l'index, et l'optimiseur a raison.
 
 ## 11. Diffusion
 
@@ -107,7 +109,7 @@ Trois couches publiées par pg_tileserv sous forme de fonctions MVT (risque, dou
 
 ## 12. Limites
 
-- **Casernes** : OSM n'en connaît qu'une dans toute la zone ; un centre de la Protection civile existe pourtant à Ksar El Kébir ([Hespress, 2024](https://www.hespress.com/1323163-1323163.html)). Les distances à la caserne (médiane 41 km) et donc le rang des douars prioritaires sont surestimés tant que `donnees/casernes_complement.csv` n'est pas complété.
+- **Casernes** : OSM n'en connaît qu'une dans toute la zone. Le centre de la Protection civile de Ksar El Kébir, dont l'existence est sourcée ([Hespress, 2024](https://www.hespress.com/1323163-1323163.html)), a été ajouté à la main au centre-ville, faute d'adresse publiée (à Larache, centre-ville et caserne sont à 316 m l'un de l'autre). D'autres unités peuvent manquer : les distances à la caserne sont un majorant, et le rang des douars de l'est est à confirmer auprès de la Protection civile.
 - FIRMS détecte des points chauds de 375 m : la surface « détectée » n'est pas la surface brûlée, et une partie des détections (un quart de celles hors forêt tombent en cultures) sont des brûlages agricoles.
 - La couche OSM des forêts est incomplète : 27 % des détections hors forêt OSM tombent en arbres ou arbustes selon WorldCover. Les analyses vectorielles fondées sur `feuxsig.foret` (F3, distance à la forêt) en sont affectées ; la carte de risque, fondée sur WorldCover, ne l'est pas.
 - La pondération du risque est fixée a priori et validée sur une seule saison.

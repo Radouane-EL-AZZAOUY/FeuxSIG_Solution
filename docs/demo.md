@@ -48,12 +48,12 @@ Répétition technique du 2026-12-03 (`scripts/repeter_demo.sh`), base feuxsig :
 
 | Étape | Ce qui est vérifié | Exécution | Temps de parole | Résultat |
 | --- | --- | --- | --- | --- |
-| 1 | Carte web : risque, douars, alertes | 17 s | 60 s | OK |
+| 1 | Carte web : risque, douars, alertes | 16 s | 60 s | OK |
 | 2 | F5 : les 10 douars prioritaires | 1 s | 120 s | OK |
-| 3 | Rejeu Kafka : détection → alerte sur la carte | 59 s | 120 s | OK |
-| 4 | Sedona contre PostGIS | 1 s | 120 s | OK |
+| 3 | Rejeu Kafka : détection → alerte sur la carte | 58 s | 120 s | OK |
+| 4 | Sedona contre PostGIS | 2 s | 120 s | OK |
 | 5 | Index et élagage des partitions | 1 s | 120 s | OK |
-| 6 | Validation sur 2022 | 0 s | 60 s | OK |
+| 6 | Validation sur 2022 | 1 s | 60 s | OK |
 <!-- /auto:repetition -->
 
 ## Répétition orale

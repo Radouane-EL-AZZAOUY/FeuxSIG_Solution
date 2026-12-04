@@ -9,7 +9,7 @@ Lecture du gain : si 30 % de la surface est en classe 3 ou 4 mais que 70 % des f
 <!-- auto:validation -->
 | année testée | feux à moins de 1 km d'une forêt | feux en classe 3-4 (%) | surface en classe 3-4 (%) | gain | date |
 | --- | --- | --- | --- | --- | --- |
-| 2022 | 954 | 20.6 | 6.4 | 3.22 | 2026-11-30 |
+| 2022 | 954 | 20.6 | 6.4 | 3.22 | 2026-12-03 |
 <!-- /auto:validation -->
 
 ## Répartition de la carte finale (toutes les années)
