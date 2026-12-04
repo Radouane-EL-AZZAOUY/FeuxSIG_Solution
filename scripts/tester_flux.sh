@@ -16,15 +16,6 @@ export POSTGRES_DB=${BASE:-$POSTGRES_DB}   # le producteur et le consommateur vi
 "$RACINE/scripts/exporter_rejeu.sh" "$DEBUT" "$FIN" "$REJEU"
 ATTENDUS=$(($(wc -l < "$REJEU") - 1))   # détections distinctes de la zone : autant de feux attendus en base
 
-attendre_feux() {   # attend que la période compte tous les feux attendus (au plus 3 minutes)
-  local i
-  for i in $(seq 180); do
-    [ "$(requete "SELECT count(*) FROM feuxsig.feu WHERE date_acq BETWEEN '$DEBUT' AND '$FIN'")" -ge "$ATTENDUS" ] && return 0
-    sleep 1
-  done
-  erreur "$ATTENDUS feux attendus, pas tous arrivés en 3 minutes (voir donnees/consommateur_*.log)"
-}
-
 rejouer() {   # rejouer <phase> <secondes avant d'interrompre le consommateur, 0 : jamais>
   local phase=$1 interrompre=$2 conso prod
   info "phase « $phase » : vidage de la période, consommateur, producteur ($ATTENDUS détections)"
@@ -41,7 +32,8 @@ rejouer() {   # rejouer <phase> <secondes avant d'interrompre le consommateur, 0
     conso=$!
   fi
   wait "$prod"
-  attendre_feux
+  attendre_feux "$DEBUT" "$FIN" "$ATTENDUS" ||
+    erreur "$ATTENDUS feux attendus, pas tous arrivés en 3 minutes (voir donnees/consommateur_*.log)"
   arreter_processus "$conso"                # tout est en base et chaque offset est validé
   requete "SELECT phase || ' : ' || feux || ' feux, ' || alertes || ' alertes, latence médiane ' || mediane || ', p95 ' || p95
            FROM analyses.noter_essai_flux('$phase', '$DEBUT', '$FIN')"
