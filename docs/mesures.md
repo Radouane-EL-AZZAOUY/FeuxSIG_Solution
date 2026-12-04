@@ -16,17 +16,17 @@ R1 à R3 sont mesurées sans index puis avec index GiST en It2 (`scripts/execute
 <!-- auto:mesures -->
 | requete | etat | temps (ms, 2e exécution) | blocs lus | index | volume | machine | date |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | non partitionnée | 0.3 | 68 | feu_plat_date_idx | analyses.feu_plat 3456 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| P1 | partitionnée | 0.2 | 17 | — | feuxsig.feu 3456 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R1 | sans index | 976.5 | 587732 | — | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R1 | avec index | 52.2 | 11600 | foret_geom_gist | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R1 | après CLUSTER | 32.2 | 11257 | foret_geom_gist | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R2 | sans index | 786.3 | 72450 | — | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R2 | avec index | 11.0 | 4098 | foret_geom_gist | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R2 | après CLUSTER | 12.2 | 4098 | foret_geom_gist | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R3 | sans index | 2.6 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 1 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R3 | avec index | 2.9 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 1 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
-| R3 | après CLUSTER | 7.6 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 1 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
+| P1 | non partitionnée | 0.2 | 38 | feu_plat_date_idx | analyses.feu_plat 3456 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| P1 | partitionnée | 0.2 | 18 | — | feuxsig.feu 3456 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R1 | sans index | 809.5 | 587741 | — | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R1 | avec index | 52.6 | 11385 | foret_geom_gist | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R1 | après CLUSTER | 27.9 | 11244 | foret_geom_gist | feuxsig.feu 3456 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R2 | sans index | 1013.0 | 72450 | — | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R2 | avec index | 11.9 | 4098 | foret_geom_gist | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R2 | après CLUSTER | 10.8 | 4098 | foret_geom_gist | feuxsig.douar 1075 · feuxsig.foret 416 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R3 | sans index | 3.2 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 2 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R3 | avec index | 3.4 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 2 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
+| R3 | après CLUSTER | 3.5 | 1090 | — | feuxsig.douar 1075 · feuxsig.caserne 2 | AMD Ryzen 5 5600U, 23 Go | 2026-12-03 |
 | S1 | PostGIS indexé | 62840.3 | 26096898 | regions_med_geom_gist | brut.firms_med 6892056 · brut.regions_med 879 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
 
 | requete | libelle |
@@ -66,8 +66,8 @@ Temps entre la production d'un message par le producteur et l'alerte en base, su
 <!-- auto:latence -->
 | rejeu de juillet 2022 | feux | alertes | médiane (min:s) | 95e centile (min:s) | date |
 | --- | --- | --- | --- | --- | --- |
-| sans interruption | 870 | 2611 | 00:00.961 | 00:01.470 | 2026-11-30 |
-| avec interruption | 870 | 2611 | 00:01.251 | 00:02.557 | 2026-11-30 |
+| sans interruption | 870 | 2611 | 00:00.870 | 00:01.400 | 2026-12-03 |
+| avec interruption | 870 | 2611 | 00:01.210 | 00:02.327 | 2026-12-03 |
 <!-- /auto:latence -->
 ## Lecture
 
