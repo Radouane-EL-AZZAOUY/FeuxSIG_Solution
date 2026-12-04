@@ -156,6 +156,8 @@ docker compose --profile web up -d               # pg_tileserv : http://localhos
 python -m http.server 8080 --directory web       # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
 scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » du poste
 scripts/generer_qgis.sh                          # qgis/feuxsig.qgz, styles .qml et cartes du rapport, avec PyQGIS
+scripts/tester_projet_qgis.sh                    # comme sur l'autre poste : sauvegarde restaurée, projet ouvert, couches vérifiées
+scripts/repeter_demo.sh                          # répétition technique de la démo, chronométrée (docs/demo.md)
 scripts/verifier.sh it6
 scripts/rapporter.sh mesures sedona latence validation qualite
 scripts/tester_sauvegarde.sh feuxsig_final       # sauvegarde finale, restauration, mêmes chiffres

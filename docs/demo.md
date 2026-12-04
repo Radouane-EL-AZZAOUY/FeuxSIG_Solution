@@ -39,6 +39,28 @@ scripts/exporter_rejeu.sh 2022-07-12 2022-07-14 donnees/rejeu_demo.csv
 docker compose exec -T db psql -U feuxsig -d feuxsig -c "SELECT feuxsig.vider_periode('2022-07-12', '2022-07-14')"
 ```
 
+## Répétition technique
+
+`scripts/repeter_demo.sh` exécute chaque étape du déroulé sur la base, la chronomètre et vérifie son résultat (couches dessinées, alertes créées par le rejeu, élagage des partitions…). Elle garantit que tout fonctionne le jour J ; la répétition orale, chronomètre en main, reste à faire à deux.
+
+<!-- auto:repetition -->
+Répétition technique du 2026-12-03 (`scripts/repeter_demo.sh`), base feuxsig : 6 étape(s) sur 6 réussie(s), temps de parole prévu 10 min. Captures dans `donnees/demo/`.
+
+| Étape | Ce qui est vérifié | Exécution | Temps de parole | Résultat |
+| --- | --- | --- | --- | --- |
+| 1 | Carte web : risque, douars, alertes | 17 s | 60 s | OK |
+| 2 | F5 : les 10 douars prioritaires | 1 s | 120 s | OK |
+| 3 | Rejeu Kafka : détection → alerte sur la carte | 59 s | 120 s | OK |
+| 4 | Sedona contre PostGIS | 1 s | 120 s | OK |
+| 5 | Index et élagage des partitions | 1 s | 120 s | OK |
+| 6 | Validation sur 2022 | 0 s | 60 s | OK |
+<!-- /auto:repetition -->
+
+## Répétition orale
+
+| Date | Durée totale | Incidents | Corrections |
+| --- | --- | --- | --- |
+
 ## Questions probables
 
 - Pourquoi 32629 ? UTM 29 N couvre le nord du Maroc : distances et surfaces en mètres, sans déformation notable sur la province.

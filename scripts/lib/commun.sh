@@ -155,6 +155,39 @@ arreter_processus() {   # arreter_processus <pid bash>
   wait "$pid" 2> /dev/null || true
 }
 
+# --- Flux temps réel : attendre que les détections rejouées soient en base (au plus <délai> secondes)
+attendre_feux() {   # attendre_feux <début> <fin> <feux attendus> [délai, défaut 180]
+  local i
+  for i in $(seq "${4:-180}"); do
+    [ "$(requete "SELECT count(*) FROM feuxsig.feu WHERE date_acq BETWEEN '$1' AND '$2'")" -ge "$3" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# --- Carte web : paramètres d'adresse centrés sur la province (contrôle It6, répétition de la démo)
+centre_carte() {
+  requete "SELECT 'centre=' || round(ST_X(c)::numeric, 3) || ',' || round(ST_Y(c)::numeric, 3) || '&zoom=9'
+           FROM (SELECT ST_Transform(ST_PointOnSurface(geom), 4326) AS c FROM feuxsig.province) p"
+}
+
+# --- PyQGIS : le Python de QGIS (python-qgis*.bat sous Windows, python3 ailleurs ou QGIS_PYTHON)
+python_qgis() {
+  local p=${QGIS_PYTHON:-}
+  [ -n "$p" ] || p=$(compgen -G '/c/Program Files/QGIS*/bin/python-qgis*.bat' | sort | tail -n 1 || true)
+  [ -n "$p" ] || p=$(command -v python3 || true)
+  [ -n "$p" ] || erreur "Python de QGIS introuvable : définir QGIS_PYTHON"
+  echo "$p"
+}
+# pyqgis <script.py> [arguments] : le service PostgreSQL « feuxsig » pointe vers ${BASE:-POSTGRES_DB}, le temps du script
+pyqgis() {
+  local service=donnees/.pg_service_qgis.conf code=0
+  ecrire_service_pg "$service" "${BASE:-$POSTGRES_DB}"
+  PGSERVICEFILE=$(cygpath -w "$RACINE/$service" 2> /dev/null || echo "$RACINE/$service") "$(python_qgis)" "$@" || code=$?
+  rm -f "$service"
+  return "$code"
+}
+
 # --- Kafka : administration dans le conteneur kafka
 kafka_topics() { docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"; }
 
