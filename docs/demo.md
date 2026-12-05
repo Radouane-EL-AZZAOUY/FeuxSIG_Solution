@@ -6,7 +6,7 @@
 
 ```bash
 docker compose --profile temps-reel --profile bigdata --profile web up -d
-python -m http.server 8080 --directory web          # carte : http://localhost:8080
+.venv/Scripts/python -m http.server 8080 --directory web   # carte : http://localhost:8080 (.venv/bin/python hors Windows)
 scripts/verifier.sh                                 # tous les contrôles au vert
 ```
 

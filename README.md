@@ -4,6 +4,21 @@ Système d'information géographique sur les feux de forêt d'une province du no
 
 Le projet est réalisé en 7 itérations (It0 à It6) ; chacune est une branche `it<n>` fusionnée dans `main` et marquée d'un tag `it<n>` une fois ses critères d'acceptation atteints.
 
+![Vue d'ensemble de FeuxSIG](docs/images/vue_ensemble.png)
+
+## Documentation
+
+| Document | Contenu |
+| --- | --- |
+| [Guide d'installation et d'exécution](docs/guide.md) | prérequis, trois parcours (jeu d'essai, données réelles, sauvegarde finale), démo, dépannage |
+| [Architecture technique](docs/architecture.md) | services, couches de données, chaîne de chaque itération, vérification : 22 diagrammes |
+| [Modèle GeoUML](docs/modele.md) | schéma `feuxsig` et son diagramme de classes |
+| [Rapport](docs/rapport/rapport.md) | résultats sur la province de Larache |
+| [Mesures](docs/mesures.md), [qualité](docs/qualite.md), [validation](docs/validation.md) | tableaux régénérés depuis la base par `scripts/rapporter.sh` |
+| [Démonstration](docs/demo.md) | scénario de 10 minutes et répétition technique |
+
+Les diagrammes sont écrits en Mermaid dans les documents (GitHub les affiche) et exportés en PNG dans `docs/images/` par `scripts/exporter_diagrammes.sh`, pour le rapport et le diaporama.
+
 ## Démarrage rapide
 
 Prérequis : Docker Desktop (6 à 8 Go de mémoire quand Sedona tourne), Git, QGIS. Les scripts sont en Bash (Git Bash sous Windows). Aucun client PostgreSQL ni GDAL n'est requis sur le poste : `psql`, `raster2pgsql` et GDAL tournent dans des conteneurs, à la même version sur les deux postes.
@@ -14,6 +29,8 @@ docker compose up -d              # base PostGIS
 scripts/construire_base.sh        # rejoue toutes les étapes depuis les scripts du dépôt
 scripts/verifier.sh               # critères d'acceptation de toutes les itérations
 ```
+
+Pas à pas, avec les durées mesurées, la restauration de la base finale et le dépannage : [docs/guide.md](docs/guide.md).
 
 Si un PostgreSQL local occupe déjà le port 5432, mettre `POSTGRES_PORT=5434` (ou un autre port libre) dans `.env`. PostgreSQL ne lit `POSTGRES_PASSWORD` qu'à la création du volume : pour changer le mot de passe ensuite, modifier `.env` puis lancer `scripts/changer_mot_de_passe.sh` (il recrée aussi les conteneurs qui le portent).
 
@@ -153,7 +170,7 @@ Les cas d'utilisation se testent avec des doublures en mémoire, sans Kafka ni b
 ```bash
 scripts/construire_base.sh it6                   # structure, carte vectorisée, fonctions MVT, élagage (P1), CLUSTER
 docker compose --profile web up -d               # pg_tileserv : http://localhost:7800
-python -m http.server 8080 --directory web       # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
+.venv/Scripts/python -m http.server 8080 --directory web   # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
 scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » du poste
 scripts/generer_qgis.sh                          # qgis/feuxsig.qgz, styles .qml et cartes du rapport, avec PyQGIS
 scripts/tester_projet_qgis.sh                    # comme sur l'autre poste : sauvegarde restaurée, projet ouvert, couches vérifiées
@@ -169,7 +186,7 @@ La page est contrôlée dans un vrai navigateur par `web/capturer.mjs` (Node 22 
 
 ```bash
 node web/capturer.mjs web/index.html docs/rapport/images/carte_web.png --requete "centre=-5.95,35.15&zoom=9" --carte
-node web/capturer.mjs docs/modele.html docs/modele.png --attente 6000 --page-entiere   # diagramme GeoUML en image
+scripts/exporter_diagrammes.sh   # diagrammes Mermaid de docs/ en PNG (modèle GeoUML, architecture, guide)
 ```
 
 Le scénario de démonstration est dans [docs/demo.md](docs/demo.md) et le rapport dans [docs/rapport/rapport.md](docs/rapport/rapport.md), avec ses cartes dans `docs/rapport/images/`.
@@ -213,7 +230,7 @@ Sur le jeu d'essai, préfixer les commandes par `JEU=essai BASE=feuxsig_essai` (
 ├─ kafka/                   flux temps réel en ports et adaptateurs, producteur, consommateur, tests (It5)
 ├─ web/                     carte MapLibre en tuiles vectorielles, capturer.mjs (contrôle et captures) (It6)
 ├─ qgis/                    projet feuxsig.qgz, styles .qml, générateur et cartes PyQGIS (It6)
-└─ docs/                    modèle (et modele.png), mesures, qualité, validation, démo, rapport et ses images
+└─ docs/                    guide, architecture, modèle, mesures, qualité, validation, démo, rapport ; images/ : diagrammes en PNG
 ```
 
 ## Règles de travail

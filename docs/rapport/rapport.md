@@ -28,6 +28,8 @@ flowchart LR
   AN --> QGIS[QGIS]
 ```
 
+Le détail de chaque chaîne (services, couches, imports, raster, Sedona, Kafka, tuiles, vérification) est illustré dans [architecture.md](../architecture.md) ; l'installation et l'exécution dans [guide.md](../guide.md).
+
 Les données suivent trois couches, sans retour en arrière : `brut` reçoit les imports tels quels, `feuxsig` le modèle propre en EPSG:32629, `analyses` tout ce qui se recalcule. Un seul script, `sql/02_transformer.sql`, passe de la première à la deuxième. Tout se reconstruit depuis une base vide par `scripts/construire_base.sh` ; un jeu d'essai synthétique (`JEU=essai`) rejoue toute la chaîne sans téléchargement.
 
 Le code applique les principes SOLID et DRY : une bibliothèque Bash unique (`scripts/lib/commun.sh`) pour la configuration, la base et les outils ; des étapes et des contrôles déclarés par itération, sans toucher au moteur ; des fonctions SQL partagées (conversions, mesure, récurrence, risque, tuiles) ; un flux Python en ports et adaptateurs, dont les cas d'utilisation se testent sans Kafka ni base (31 tests).
@@ -95,7 +97,7 @@ Le mode API n'a pas tourné en direct pendant une heure : hors saison des feux, 
 | Couche | Mesure | Effet |
 | --- | --- | --- |
 | Index GiST | R1 (feux par forêt), R2 (douars à 1 km d'une forêt) | R1 : 810 → 53 ms, blocs lus 587 741 → 11 385 ; R2 : 1 013 → 12 ms |
-| Partitionnement | P1 : détections de l'été 2022 | seule `feu_2022` est lue ; 17 blocs au lieu de 68 pour la table non partitionnée |
+| Partitionnement | P1 : détections de l'été 2022 | seule `feu_2022` est lue ; 18 blocs au lieu de 38 pour la table non partitionnée |
 | `CLUSTER` | R1 à R3 après réordonnancement | R1 : 53 → 28 ms, 11 385 → 11 244 blocs ; effet faible sur des tables de cette taille |
 | Structure | `ST_SimplifyPreserveTopology`, `ST_Subdivide` | forêts d'affichage : 56 752 → 32 672 sommets (−42 %) ; carte de risque en 8 408 morceaux de 256 sommets au plus ; routes coupées : plus de 10 min → 1 s |
 
