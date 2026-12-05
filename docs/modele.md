@@ -2,6 +2,7 @@
 
 Le modèle reprend celui du cahier des charges, avec un seul changement : `point_eau` devient `plan_eau` (polygone et surface), car OSM décrit des lacs et des retenues. Toutes les géométries sont en EPSG:32629 (UTM 29 N) avec un type précis ; le script de référence est [`sql/01_schema.sql`](../sql/01_schema.sql).
 
+<!-- image: modele.png -->
 ```mermaid
 classDiagram
   direction LR
@@ -82,4 +83,4 @@ classDiagram
 
 Les fonctions de `01_schema.sql` (`en_surface`, `en_lignes`, `en_point`, `point_lonlat`, `heure_firms`, `balise_osm`) portent chaque conversion une seule fois ; la transformation (It1) et le consommateur Kafka (It5) les réutilisent.
 
-Pour le rendu exigé en image (`docs/modele.png`), exporter ce diagramme depuis un éditeur Mermaid ou le redessiner dans draw.io.
+Le rendu exigé en image, [`docs/modele.png`](modele.png), est produit depuis ce diagramme par `scripts/exporter_diagrammes.sh docs/modele.md` : ce document reste la seule source du modèle.

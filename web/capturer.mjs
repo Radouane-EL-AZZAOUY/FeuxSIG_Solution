@@ -1,8 +1,11 @@
 // Capture d'une page du dépôt dans un navigateur réel (Chrome ou Edge sans fenêtre), par le protocole DevTools.
-//   node web/capturer.mjs <page du dépôt> <sortie.png> [--requete "centre=-5.95,35.15&zoom=9"] [--attente 15000] [--carte] [--page-entiere]
+//   node web/capturer.mjs <page du dépôt> <sortie.png> [--requete "centre=-5.95,35.15&zoom=9"] [--attente 15000] [--carte]
+//                         [--page-entiere | --element <sélecteur CSS>] [--echelle 2] [--pret <expression JS>]
 // Sert le dépôt sur un port local, attend en temps réel (MapLibre dessine dans des workers), relève les erreurs de
 // console, enregistre l'image. --carte : contrôle du critère « Page web » de It6, les couches risque et douars doivent
-// être dessinées. Code de sortie 1 en cas d'erreur de console, d'exception ou de couche vide. Node 22 ou plus.
+// être dessinées. --pret : attendre que l'expression soit vraie (--attente devient le délai maximal) ; --element :
+// image recadrée sur cet élément ; --echelle : pixels par pixel CSS (2 = image nette pour un rapport ou un diaporama).
+// Code de sortie 1 en cas d'erreur de console, d'exception, de page jamais prête ou de couche vide. Node 22 ou plus.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,8 +19,11 @@ const carte = drapeau('--carte');
 const pageEntiere = drapeau('--page-entiere');   // toute la hauteur du contenu, pas seulement la fenêtre
 const requete = option('--requete', '');
 const attente = Number(option('--attente', '15000'));
+const pret = option('--pret', '');
+const element = option('--element', '');
+const echelle = Number(option('--echelle', '1'));
 const [page, sortie] = args;
-if (!page || !sortie) { console.error('usage : node web/capturer.mjs <page> <sortie.png> [--requete …] [--attente ms] [--carte]'); process.exit(2); }
+if (!page || !sortie) { console.error('usage : node web/capturer.mjs <page> <sortie.png> [--requete …] [--attente ms] [--carte] [--page-entiere | --element sél.] [--echelle n] [--pret expr]'); process.exit(2); }
 
 const NAVIGATEURS = [process.env.NAVIGATEUR, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium',
@@ -64,9 +70,15 @@ ws.addEventListener('message', e => {
 const cdp = (method, params = {}) => new Promise(r => { const id = ++n; reponses.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 
 await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable');
-await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: echelle, mobile: false });
 await cdp('Page.navigate', { url });
-await pause(attente);
+const evaluer = async expression => (await cdp('Runtime.evaluate', { expression, returnByValue: true })).result?.value;
+if (pret) {
+  const fin = Date.now() + attente;
+  let ok = false;
+  while (!ok && Date.now() < fin) { await pause(200); ok = await evaluer(`Boolean(${pret})`) === true; }
+  if (!ok) erreurs.push(`page pas prête après ${attente} ms : ${pret}`);
+} else await pause(attente);
 
 let echec = erreurs.length > 0;
 if (carte) {
@@ -80,6 +92,10 @@ let cadre;
 if (pageEntiere) {
   const { cssContentSize: t } = await cdp('Page.getLayoutMetrics');
   cadre = { x: 0, y: 0, width: Math.ceil(t.width), height: Math.ceil(t.height), scale: 1 };
+} else if (element) {
+  const r = JSON.parse(await evaluer(`JSON.stringify((e => e && e.getBoundingClientRect())(document.querySelector(${JSON.stringify(element)})))`) ?? 'null');
+  if (r && r.width > 0) cadre = { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height), scale: 1 };
+  else { erreurs.push(`élément absent ou vide : ${element}`); echec = true; }
 }
 const image = await cdp('Page.captureScreenshot', { format: 'png', ...(cadre && { clip: cadre, captureBeyondViewport: true }) });
 writeFileSync(sortie, Buffer.from(image.data, 'base64'));

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>FeuxSIG · diagramme</title>
+  <link rel="icon" href="data:,">
+  <!-- Rendu d'un diagramme Mermaid d'un document de docs/ (le document reste la seule source du diagramme).
+       diagrammes.html?doc=architecture.md&image=images/vue_ensemble.png dessine le bloc mermaid précédé, dans
+       architecture.md, du commentaire « image: images/vue_ensemble.png ». Sans paramètre : le modèle GeoUML.
+       scripts/exporter_diagrammes.sh exporte ainsi tous les blocs marqués en PNG, par web/capturer.mjs. -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+  <style>
+    html, body { margin: 0; background: #ffffff; font-family: system-ui, sans-serif; }
+    #diagramme { display: inline-block; width: max-content; padding: 20px; background: #ffffff; }
+    #diagramme svg { max-width: none; }
+  </style>
+</head>
+<body>
+<div id="diagramme"></div>
+<script>
+  const parametres = new URLSearchParams(location.search);
+  const doc = parametres.get('doc') ?? 'modele.md';
+  const image = parametres.get('image') ?? 'modele.png';
+  const litteral = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const motif = new RegExp('<!-- image: ' + litteral(image) + ' -->\\s*```mermaid\\n([\\s\\S]*?)```');
+
+  fetch(doc)
+    .then(r => { if (!r.ok) throw new Error(`${doc} : HTTP ${r.status}`); return r.text(); })
+    .then(async texte => {
+      const bloc = texte.replace(/\r\n/g, '\n').match(motif);
+      if (!bloc) throw new Error(`aucun diagramme marqué « image: ${image} » dans ${doc}`);
+      const naturel = { useMaxWidth: false };   // taille réelle du dessin, pas celle de la fenêtre
+      mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict',
+        flowchart: naturel, sequence: naturel, class: naturel, gitGraph: naturel, state: naturel });
+      const { svg } = await mermaid.render('rendu', bloc[1]);
+      document.getElementById('diagramme').innerHTML = svg;
+      document.body.dataset.pret = 'oui';
+    })
+    .catch(e => console.error(`diagramme ${image} : ${String(e.message ?? e).replace(/\s*\n\s*/g, ' ¦ ')}`));
+</script>
+</body>
+</html>
