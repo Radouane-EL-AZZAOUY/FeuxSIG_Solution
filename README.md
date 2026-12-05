@@ -170,7 +170,7 @@ Les cas d'utilisation se testent avec des doublures en mémoire, sans Kafka ni b
 ```bash
 scripts/construire_base.sh it6                   # structure, carte vectorisée, fonctions MVT, élagage (P1), CLUSTER
 docker compose --profile web up -d               # pg_tileserv : http://localhost:7800
-.venv/Scripts/python -m http.server 8080 --directory web   # carte : http://localhost:8080 (paramètres ?tuiles=…&centre=lon,lat)
+.venv/Scripts/python -m http.server 8081 --directory web   # carte : http://localhost:8081 (paramètres ?tuiles=…&centre=lon,lat)
 scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » du poste
 scripts/generer_qgis.sh                          # qgis/feuxsig.qgz, styles .qml et cartes du rapport, avec PyQGIS
 scripts/tester_projet_qgis.sh                    # comme sur l'autre poste : sauvegarde restaurée, projet ouvert, couches vérifiées

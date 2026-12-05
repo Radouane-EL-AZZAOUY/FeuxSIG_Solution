@@ -251,7 +251,7 @@ Le scénario complet, minute par minute, est dans [demo.md](demo.md). Préparati
 ```bash
 docker compose --profile temps-reel --profile bigdata --profile web up -d
 scripts/repeter_demo.sh                                    # répétition technique chronométrée (≈ 1 min 20 s), avant tout le reste
-.venv/Scripts/python -m http.server 8080 --directory web   # terminal 1 : carte sur http://localhost:8080, à laisser ouvert
+.venv/Scripts/python -m http.server 8081 --directory web   # terminal 1 : carte sur http://localhost:8081, à laisser ouvert
 .venv/Scripts/python kafka/consommateur.py                 # terminal 2 : reçoit les détections pendant toute la démo
 ```
 
@@ -265,7 +265,7 @@ scripts/repeter_demo.sh                                    # répétition techni
 ```mermaid
 flowchart LR
   subgraph T1["Terminal 1"]
-    W["http.server :8080<br/>sert web/index.html"]
+    W["http.server :8081<br/>sert web/index.html"]
   end
   subgraph T2["Terminal 2"]
     CO["consommateur.py<br/>attend les messages"]
@@ -298,7 +298,7 @@ Pendant la démo, une détection rejouée apparaît comme alerte sur la carte au
 
 | Adresse | Contenu |
 | --- | --- |
-| http://localhost:8080 | carte web (risque, douars, alertes des dernières 24 h) |
+| http://localhost:8081 | carte web (risque, douars, alertes des dernières 24 h) |
 | http://localhost:7800 | catalogue pg_tileserv : couches publiées |
 | http://localhost:8888 | JupyterLab, notebooks Sedona |
 | http://localhost:4040 | interface Spark, pendant un calcul Sedona |
@@ -372,6 +372,7 @@ Docker Desktop ne démarre pas toujours avec Windows : après un redémarrage du
 | `ModuleNotFoundError` (confluent_kafka, psycopg) | `python` lance un autre interpréteur (souvent celui de QGIS) | utiliser `.venv/Scripts/python` (Windows) ou `.venv/bin/python` |
 | Sedona s'arrête, `OutOfMemoryError` ou conteneur tué | mémoire de Docker insuffisante | 8 Go au moins dans Docker Desktop ; ajuster `SEDONA_DRIVER_MEM` et `SEDONA_EXECUTOR_MEM` dans `.env` |
 | Après un arrêt brutal, le consommateur ne reçoit rien pendant quelques secondes | Kafka attend la fin de l'ancienne session (10 s) | patienter : les messages non validés sont relus |
+| http://localhost:8081 affiche « EDB Postgres · Server is up and running » ou une autre page | le port est déjà pris par un autre serveur (l'Apache installé avec PostgreSQL d'EDB occupe souvent 8080) | servir la carte sur un port libre : `.venv/Scripts/python -m http.server 8082 --directory web`, puis http://localhost:8082 |
 | Carte web vide ou couches absentes du catalogue http://localhost:7800 | pg_tileserv démarré avant `construire_base.sh it6` (il ne lit le catalogue qu'au démarrage), ou autre base | `docker compose --profile web restart tuiles` ; pour le jeu d'essai, `TUILES_BASE=feuxsig_essai` |
 | QGIS demande un mot de passe, couches « indisponibles » | service PostgreSQL non déclaré sur ce poste | `scripts/configurer_service_pg.sh`, puis redémarrer QGIS |
 | `Python de QGIS introuvable` | QGIS installé ailleurs que `C:\Program Files\QGIS*` | `export QGIS_PYTHON="<chemin>/python-qgis-ltr.bat"` (ou `python3` de QGIS) |
