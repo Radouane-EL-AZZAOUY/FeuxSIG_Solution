@@ -6,7 +6,7 @@
 
 ```bash
 docker compose --profile temps-reel --profile bigdata --profile web up -d
-.venv/Scripts/python -m http.server 8080 --directory web   # carte : http://localhost:8080 (.venv/bin/python hors Windows)
+.venv/Scripts/python -m http.server 8081 --directory web   # carte : http://localhost:8081 (.venv/bin/python hors Windows)
 scripts/verifier.sh                                 # tous les contrôles au vert
 ```
 
@@ -16,7 +16,7 @@ Ouvrir à l'avance : la carte web, QGIS (`qgis/feuxsig.qgz`), l'interface Spark 
 
 | Temps | Étape | Ce qu'on montre | Commande ou geste |
 | --- | --- | --- | --- |
-| 1 min | Carte web | Zones à risque (4 classes), douars colorés par classe, clic sur un douar critique | navigateur, http://localhost:8080 |
+| 1 min | Carte web | Zones à risque (4 classes), douars colorés par classe, clic sur un douar critique | navigateur, http://localhost:8081 |
 | 2 min | F5 : douars prioritaires | Les 10 premiers et ce qui les place en tête : classe, distance à la caserne, population | requête ci-dessous |
 | 2 min | Rejeu Kafka | Une détection arrive, l'alerte apparaît sur la carte (rafraîchie toutes les 30 s) et dans QGIS | `$PY kafka/producteur.py rejeu donnees/rejeu_demo.csv --acceleration 3600` |
 | 2 min | Sedona | Trois stratégies de jointure, opérateur du plan, temps contre PostGIS | `docs/mesures.md`, interface Spark |
