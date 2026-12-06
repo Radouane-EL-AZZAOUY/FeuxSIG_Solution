@@ -6,8 +6,11 @@
   <title>FeuxSIG · carte du risque</title>
   <link rel="icon" href="data:,">
   <!-- F6 · Carte web en tuiles vectorielles MVT (pg_tileserv) · It6 · A
-       Lancer : docker compose --profile web up -d, puis .venv/Scripts/python -m http.server 8081 --directory web
+       Lancer : docker compose --profile web up -d, puis .venv/Scripts/python web/serveur.py (http://localhost:8081)
        Paramètres d'adresse facultatifs : ?tuiles=http://localhost:7800&centre=-6.0,35.1&zoom=9 -->
+  <!-- Le fond OSM exige l'en-tête Referer ; un tunnel (VS Code, devtunnels) impose « same-origin », qui le supprime
+       vers les autres sites : la page fixe sa propre politique, qui n'envoie que son origine. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
@@ -43,7 +46,10 @@
 </div>
 <script>
 const parametres = new URLSearchParams(location.search);
-const TUILES = parametres.get('tuiles') || 'http://localhost:7800';
+// Tuiles : ?tuiles=…, sinon pg_tileserv du poste quand la page est ouverte en local, sinon le relais /tuiles de
+// web/serveur.py (carte partagée par un tunnel : le visiteur n'a pas de pg_tileserv sur son localhost)
+const EN_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const TUILES = parametres.get('tuiles') || (EN_LOCAL ? 'http://localhost:7800' : `${location.origin}/tuiles`);
 const CENTRE = (parametres.get('centre') || '-6.0,35.1').split(',').map(Number);   // province de Larache
 const RAFRAICHISSEMENT_MS = 30000;
 const couleurClasse = ['match', ['get', 'classe_risque'], 1, '#fee5d9', 2, '#fcae91', 3, '#fb6a4a', 4, '#cb181d', '#888888'];

@@ -251,7 +251,7 @@ Le scénario complet, minute par minute, est dans [demo.md](demo.md). Préparati
 ```bash
 docker compose --profile temps-reel --profile bigdata --profile web up -d
 scripts/repeter_demo.sh                                    # répétition technique chronométrée (≈ 1 min 20 s), avant tout le reste
-.venv/Scripts/python -m http.server 8081 --directory web   # terminal 1 : carte sur http://localhost:8081, à laisser ouvert
+.venv/Scripts/python web/serveur.py                        # terminal 1 : carte sur http://localhost:8081, à laisser ouvert
 .venv/Scripts/python kafka/consommateur.py                 # terminal 2 : reçoit les détections pendant toute la démo
 ```
 
@@ -265,7 +265,7 @@ scripts/repeter_demo.sh                                    # répétition techni
 ```mermaid
 flowchart LR
   subgraph T1["Terminal 1"]
-    W["http.server :8081<br/>sert web/index.html"]
+    W["web/serveur.py :8081<br/>page et relais des tuiles"]
   end
   subgraph T2["Terminal 2"]
     CO["consommateur.py<br/>attend les messages"]
@@ -303,6 +303,47 @@ Pendant la démo, une détection rejouée apparaît comme alerte sur la carte au
 | http://localhost:8888 | JupyterLab, notebooks Sedona |
 | http://localhost:4040 | interface Spark, pendant un calcul Sedona |
 
+### Partager la carte par un tunnel (VS Code)
+
+Pour montrer la carte à quelqu'un qui n'est pas sur le poste, sans rien installer chez lui :
+
+1. Lancer la carte avec `web/serveur.py` (et non `python -m http.server`) : il sert la page **et** relaie les tuiles de pg_tileserv sur la même adresse, sous `/tuiles/`.
+2. Dans VS Code, panneau **Ports** : transférer le port **8081** seulement, puis clic droit → *Port Visibility* → **Public** (en *Private*, seul votre compte peut ouvrir le lien).
+3. Envoyer l'adresse transférée (`https://….devtunnels.ms`). Le visiteur clique une fois sur *Continue* (page d'avertissement de Microsoft), puis voit la carte complète.
+
+![Partage de la carte par un tunnel](images/guide_tunnel.png)
+
+<details><summary>Source Mermaid du diagramme</summary>
+
+<!-- image: images/guide_tunnel.png -->
+```mermaid
+flowchart LR
+  V["Navigateur du visiteur"] -->|"https"| T["Tunnel VS Code<br/>…-8081.devtunnels.ms"]
+  T --> S["web/serveur.py :8081"]
+  S -->|"/ : la page"| P["web/index.html"]
+  S -->|"/tuiles/… : relais"| TS["pg_tileserv :7800"]
+  TS --> DB[("PostGIS")]
+  V -->|"fond de carte, avec l'origine<br/>de la page en Referer"| OSM["tile.openstreetmap.org"]
+  classDef outil fill:#f1f5f9,stroke:#475569,color:#1e293b
+  classDef diffusion fill:#ede9fe,stroke:#6d28d9,color:#1e293b
+  classDef modele fill:#dcfce7,stroke:#15803d,color:#1e293b
+  classDef src fill:#eef2f7,stroke:#64748b,color:#1e293b
+  class V,P diffusion
+  class T,S outil
+  class TS diffusion
+  class DB modele
+  class OSM src
+```
+
+</details>
+
+Pourquoi ces deux précautions :
+
+- **Les données.** En local, la page lit ses tuiles sur `http://localhost:7800` ; chez le visiteur, `localhost` est son propre ordinateur, où pg_tileserv n'existe pas. Ouverte ailleurs que sur `localhost`, la page demande donc ses tuiles à `/tuiles/` sur la même adresse, que `web/serveur.py` relaie.
+- **Le fond de carte.** Le tunnel ajoute l'en-tête `Referrer-Policy: same-origin`, qui supprime le `Referer` des requêtes vers les autres sites ; les serveurs d'OpenStreetMap refusent alors chaque tuile (« Access blocked », [règles d'usage](https://operations.osmfoundation.org/policies/tiles/)). La page fixe sa propre politique (`<meta name="referrer">`) et n'envoie que son origine, ce qu'OSM accepte.
+
+Tant que le port est public, toute personne qui a le lien voit la carte : retirer le transfert (clic droit → *Stop Forwarding Port*) après la présentation.
+
 ## 8. Vérifier que tout fonctionne
 
 | Commande | Ce qu'elle vérifie | Résultat attendu |
@@ -312,7 +353,7 @@ Pendant la démo, une détection rejouée apparaît comme alerte sur la carte au
 | `(cd kafka && ../.venv/Scripts/python -m pytest -q)` | le code Python du flux | `31 passed` |
 | `scripts/tester_sauvegarde.sh it3` | une sauvegarde se restaure à l'identique | « restauration conforme » |
 | `scripts/tester_projet_qgis.sh` | le projet QGIS s'ouvre sur une base restaurée | chaque couche contient des données |
-| `scripts/exporter_diagrammes.sh` | la syntaxe de tous les diagrammes de `docs/` | `26 diagramme(s) exporté(s)` |
+| `scripts/exporter_diagrammes.sh` | la syntaxe de tous les diagrammes de `docs/` | `27 diagramme(s) exporté(s)` |
 
 Un contrôle qui demande un service arrêté (Kafka, Sedona, pg_tileserv) échoue avec son message ; les autres continuent. Il suffit de démarrer le service et de relancer.
 
@@ -372,10 +413,12 @@ Docker Desktop ne démarre pas toujours avec Windows : après un redémarrage du
 | `ModuleNotFoundError` (confluent_kafka, psycopg) | `python` lance un autre interpréteur (souvent celui de QGIS) | utiliser `.venv/Scripts/python` (Windows) ou `.venv/bin/python` |
 | Sedona s'arrête, `OutOfMemoryError` ou conteneur tué | mémoire de Docker insuffisante | 8 Go au moins dans Docker Desktop ; ajuster `SEDONA_DRIVER_MEM` et `SEDONA_EXECUTOR_MEM` dans `.env` |
 | Après un arrêt brutal, le consommateur ne reçoit rien pendant quelques secondes | Kafka attend la fin de l'ancienne session (10 s) | patienter : les messages non validés sont relus |
-| http://localhost:8081 affiche « EDB Postgres · Server is up and running » ou une autre page | le port est déjà pris par un autre serveur (l'Apache installé avec PostgreSQL d'EDB occupe souvent 8080) | servir la carte sur un port libre : `.venv/Scripts/python -m http.server 8082 --directory web`, puis http://localhost:8082 |
+| http://localhost:8081 affiche « EDB Postgres · Server is up and running » ou une autre page | le port est déjà pris par un autre serveur (l'Apache installé avec PostgreSQL d'EDB occupe souvent 8080) | servir la carte sur un port libre : `.venv/Scripts/python web/serveur.py 8082`, puis http://localhost:8082 |
 | Carte web vide ou couches absentes du catalogue http://localhost:7800 | pg_tileserv démarré avant `construire_base.sh it6` (il ne lit le catalogue qu'au démarrage), ou autre base | `docker compose --profile web restart tuiles` ; pour le jeu d'essai, `TUILES_BASE=feuxsig_essai` |
 | QGIS demande un mot de passe, couches « indisponibles » | service PostgreSQL non déclaré sur ce poste | `scripts/configurer_service_pg.sh`, puis redémarrer QGIS |
 | `Python de QGIS introuvable` | QGIS installé ailleurs que `C:\Program Files\QGIS*` | `export QGIS_PYTHON="<chemin>/python-qgis-ltr.bat"` (ou `python3` de QGIS) |
 | `aucun navigateur Chrome ou Edge trouvé` | navigateur installé ailleurs | `export NAVIGATEUR="<chemin du navigateur>"` |
 | `la base feuxsig existe : ajouter --remplacer` | restauration sur une base existante | vérifier qu'on peut l'écraser, puis ajouter `--remplacer` |
+| Carte partagée par un tunnel : fond couvert de « Access blocked » (OpenStreetMap) | page d'une version antérieure : le tunnel supprime le `Referer` | mettre à jour le dépôt ; le visiteur recharge la page sans cache (Ctrl+Maj+R) |
+| Carte partagée par un tunnel : fond visible, mais ni risque ni douars | la carte est servie par `python -m http.server`, qui ne relaie pas les tuiles | arrêter ce serveur (Ctrl+C) et lancer `.venv/Scripts/python web/serveur.py` |
 | Un diagramme ne s'exporte pas : `Parse error on line N` | erreur de syntaxe Mermaid | corriger la ligne indiquée (guillemets autour des libellés, pas de `;` ni de `#` dedans) |

@@ -936,6 +936,8 @@ sequenceDiagram
 
 </details>
 
+La page lit ses tuiles directement sur pg_tileserv quand elle est ouverte sur le poste. Pour la partager (tunnel de VS Code), `web/serveur.py` sert la page et relaie `/tuiles/` vers pg_tileserv sur la même adresse : un seul port à transférer, et la page, ouverte ailleurs que sur `localhost`, passe par ce relais ([guide](guide.md#partager-la-carte-par-un-tunnel-vs-code)).
+
 ![Carte web en tuiles vectorielles](rapport/images/carte_web.png)
 
 **Optimisations mesurées**
