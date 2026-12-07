@@ -216,7 +216,7 @@ flowchart TB
   end
   subgraph A["analyses · recalculable"]
     direction TB
-    A1["vecteur<br/>feux_par_foret, zones_detectees,<br/>routes_coupees, douar_exposition"]
+    A1["vecteur<br/>feux_par_foret, zones_detectees,<br/>routes_coupees, routes_dans_zones,<br/>douar_exposition"]
     A2["raster<br/>mnt, pente_cl, vegetation_cl,<br/>historique, risque"]
     A3["Big Data<br/>recurrence_1km_sedona,<br/>sedona_strategies"]
     A4["diffusion<br/>risque_polygones,<br/>fonctions tuile_*"]
@@ -496,17 +496,18 @@ flowchart LR
 ```mermaid
 sequenceDiagram
   autonumber
-  participant S as r1_r3_mesures.sql
+  participant S as mesures_index.sql
   participant M as analyses.mesurer()
   participant PG as PostgreSQL
   participant T as table analyses.mesure
   participant R as rapporter.sh mesures
+  S->>PG: feu, douar, foret remises dans l'ordre de chargement (analyses.ranger)
   S->>PG: suppression des index GiST (état « sans index »)
-  loop R1, R2, R3 (texte unique dans analyses.requete_repere)
+  loop R1 à R4 (texte unique dans analyses.requete_repere)
     S->>M: mesurer('R1', 'sans index', requête)
     M->>PG: EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON), 1re exécution
     M->>PG: même EXPLAIN, 2e exécution, seule retenue
-    PG-->>M: plan JSON : temps, blocs lus, nœuds, index utilisés
+    PG-->>M: plan JSON : temps d'exécution et de planification, blocs lus, nœuds, index
     M->>T: temps, blocs, index, tables lues, volume, machine, date
   end
   S->>PG: CREATE INDEX ... USING GIST
@@ -519,9 +520,12 @@ sequenceDiagram
 
 | Requête repère | Sans index | Avec index GiST | Après `CLUSTER` (It6) |
 | --- | --- | --- | --- |
-| R1 · feux par forêt (`ST_Within`) | 809,5 ms · 587 741 blocs | 52,6 ms · 11 385 blocs | 27,9 ms · 11 244 blocs |
-| R2 · douars à moins de 1 km d'une forêt (`ST_DWithin`) | 1 013,0 ms · 72 450 blocs | 11,9 ms · 4 098 blocs | 10,8 ms |
-| R3 · caserne la plus proche (KNN `<->`) | 3,2 ms | 3,4 ms (parcours séquentiel : 2 casernes) | 3,5 ms |
+| R1 · feux par forêt (`ST_Within`) | 1 344,4 ms · 622 300 blocs | 81,9 ms · 11 544 blocs | 26,5 ms · 11 257 blocs |
+| R2 · douars à moins de 1 km d'une forêt (`ST_DWithin`) | 1 235,7 ms · 71 124 blocs | 11,1 ms · 4 084 blocs | 11,9 ms · 4 098 blocs |
+| R3 · caserne la plus proche de chaque douar (KNN `<->`) | 4,8 ms | 5,0 ms (parcours séquentiel : 2 casernes) | 3,5 ms |
+| R4 · douar le plus proche de chaque détection (KNN `<->`) | 1 769,1 ms · 51 900 blocs | 74,3 ms · 13 534 blocs | 73,5 ms · 11 545 blocs |
+
+R3 et R4 posent la même question KNN. Avec deux casernes, l'optimiseur garde un parcours séquentiel, moins coûteux que l'index ; sur les 1 075 douars, il parcourt `douar_geom_gist` du rectangle le plus proche au plus lointain. Le filtre sur les rectangles englobants puis le raffinement sur la géométrie exacte, visibles dans chaque plan, sont expliqués dans [mesures.md](mesures.md#lecture--rectangles-englobants-filtre-puis-raffinement).
 
 **Une optimisation par la géométrie : les routes coupées par les zones détectées.** Une zone détectée d'une année est l'union de centaines de tampons : un polygone de milliers de sommets. Tester chaque route contre ce polygone entier prenait plus de 10 minutes ; le découper d'abord en morceaux de 256 sommets indexés ramène le calcul à 1 seconde, avec le même résultat (54 routes en 2025).
 
@@ -536,22 +540,23 @@ flowchart TB
   Z -->|"ST_Subdivide 256"| M["zones_detectees_morceaux<br/>petits polygones, index GiST"]
   RT[("feuxsig.route")] --> J
   M --> J["jointure route × morceaux<br/>servie par l'index"]
-  J -->|"union locale des seuls morceaux touchés"| U["zone locale de chaque route"]
+  J -->|"union locale des seuls morceaux touchés"| U["vue routes_zone_locale<br/>zone locale de chaque route"]
   U -->|"ST_Relate, motif T*T******"| RC["vue routes_coupees<br/>1 014 routes, matrice DE-9IM"]
+  U -->|"ST_Length de ST_Intersection"| RL["vue routes_dans_zones<br/>2022 : 90,6 km de routes"]
   AV["avant : chaque route contre<br/>le polygone entier, plus de 10 min"] -.-> AP["après : 1 s,<br/>même résultat"]
   classDef modele fill:#dcfce7,stroke:#15803d,color:#1e293b
   classDef analyses fill:#dbeafe,stroke:#1d4ed8,color:#1e293b
   classDef err fill:#fee2e2,stroke:#b91c1c,color:#1e293b
   classDef ok fill:#ecfccb,stroke:#4d7c0f,color:#1e293b
   class F,RT modele
-  class Z,M,J,U,RC analyses
+  class Z,M,J,U,RC,RL analyses
   class AV err
   class AP ok
 ```
 
 </details>
 
-Résultats (détails dans le [rapport](rapport/rapport.md#5-analyses-vectorielles-f3-f5)) : 2022 est l'année la plus forte (9 348 ha de zones détectées) ; 61,7 % des détections tombent hors des forêts OSM ; la distance médiane d'un douar à la forêt la plus proche est de 1 140 m, 503 douars sont à moins de 1 km d'une forêt.
+Résultats (détails dans le [rapport](rapport/rapport.md#5-analyses-vectorielles-f3-f5)) : 2022 est l'année la plus forte (9 348 ha de zones détectées) ; 61,7 % des détections tombent hors des forêts OSM ; les zones détectées de 2022 recouvrent 90,6 km de routes (204 routes, 1 % du réseau de 8 710 km) ; la distance médiane d'un douar à la forêt la plus proche est de 1 140 m, 503 douars sont à moins de 1 km d'une forêt.
 
 ## 7. It3 · Carte de risque raster
 
@@ -944,8 +949,8 @@ La page lit ses tuiles directement sur pg_tileserv quand elle est ouverte sur le
 
 | Technique | Mesure | Effet |
 | --- | --- | --- |
-| Partitionnement par année | P1 : détections de l'été 2022 | seule `feu_2022` est lue (élagage) : 18 blocs contre 38 pour une copie non partitionnée |
-| `CLUSTER` sur l'index GiST | R1 à R3 remesurées | R1 : 52,6 → 27,9 ms ; effet faible ailleurs, tables petites |
+| Partitionnement par année | P1 : détections de l'été 2022 | seule `feu_2022` est lue (élagage) : 17 blocs contre 23 pour une copie non partitionnée |
+| `CLUSTER` sur l'index GiST | R1 à R4 remesurées | R1 : 81,9 → 26,5 ms ; R4 : 13 534 → 11 545 blocs (−15 %) ; effet faible ailleurs, tables petites |
 | Simplification d'affichage | `ST_SimplifyPreserveTopology` | forêts d'affichage : −42 % de sommets |
 | Découpage | `ST_Subdivide` 256 sommets | carte de risque en 8 408 morceaux : une tuile ne lit que ce qu'elle touche |
 
@@ -972,7 +977,7 @@ flowchart LR
 
 ## 11. Vérification et qualité
 
-> **En bref.** Rien n'est déclaré « fait » sans contrôle automatique : 42 critères d'acceptation, 31 tests unitaires, un jeu d'essai qui rejoue toute la chaîne en 3 minutes, une sauvegarde restaurée et comparée, la page web contrôlée dans un vrai navigateur, le projet QGIS ouvert sur une base restaurée.
+> **En bref.** Rien n'est déclaré « fait » sans contrôle automatique : 44 critères d'acceptation, 31 tests unitaires, un jeu d'essai qui rejoue toute la chaîne en 3 minutes, une sauvegarde restaurée et comparée, la page web contrôlée dans un vrai navigateur, le projet QGIS ouvert sur une base restaurée.
 
 ![Chaîne de vérification](images/verification.png)
 
@@ -1004,12 +1009,12 @@ flowchart TB
 | --- | --- | --- |
 | It0 | 7 | PostGIS avec raster et protobuf, topic Kafka conforme, Sedona répond, mot de passe du `.env` accepté |
 | It1 | 7 | une province, 0 géométrie invalide, une ligne par année de 2012 à 2025, relancer l'import n'ajoute rien |
-| It2 | 6 | R1 et R2 passent par un index GiST après indexation, un douar à l'intérieur d'une forêt est à 0 m |
+| It2 | 8 | R1, R2 et R4 (KNN) passent par un index GiST après indexation, un douar à l'intérieur d'une forêt est à 0 m, chaque route coupée a une longueur dans sa zone |
 | It3 | 5 | P, V et H alignés, classes 1 à 4 seulement, 3 pixels recalculés à la main |
 | It4 | 6 | trois stratégies, même total ; même récurrence que It3 ; reprojection identique à moins de 1 cm |
 | It5 | 5 | aucune alerte manquante, mêmes nombres avec arrêt brutal, 95e centile sous 5 minutes |
 | It6 | 6 | élagage des partitions, tuile non vide, projet QGIS ouvert, page web sans erreur |
-| **Total** | **42** | `scripts/verifier.sh` |
+| **Total** | **44** | `scripts/verifier.sh` |
 
 Chaque contrôle est une ligne déclarative de `scripts/controles/itN.sh` (libellé, requête, valeur attendue), exécutée par le même moteur [`verifier.sh`](../scripts/verifier.sh).
 

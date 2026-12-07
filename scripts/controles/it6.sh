@@ -19,8 +19,8 @@ controle_valeur 'Élagage : une requête sur l été 2022 ne lit que feu_2022' f
 afficher        'P1 partitionnée / non partitionnée (ms, blocs)' \
   "SELECT string_agg(etat || ' ' || temps_ms || ' ms, ' || blocs_lus || ' blocs', ' · ' ORDER BY etat)
    FROM analyses.mesure_derniere WHERE code = 'P1'"
-controle_valeur 'CLUSTER : R1 à R3 remesurées après CLUSTER' 3 \
-  "SELECT count(*) FROM analyses.mesure_derniere WHERE etat = 'après CLUSTER' AND code IN ('R1', 'R2', 'R3')"
+controle_valeur 'CLUSTER : R1 à R4 remesurées après CLUSTER' 4 \
+  "SELECT count(*) FROM analyses.mesure_derniere WHERE etat = 'après CLUSTER' AND code IN ('R1', 'R2', 'R3', 'R4')"
 afficher        'blocs lus avec index → après CLUSTER' \
   "SELECT string_agg(code || ' : ' || avant || ' → ' || apres, ' · ' ORDER BY code)
    FROM (SELECT code, max(blocs_lus) FILTER (WHERE etat = 'avec index') AS avant,

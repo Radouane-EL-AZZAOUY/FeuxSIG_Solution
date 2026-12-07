@@ -38,7 +38,8 @@ rapport_validation() {
 # --- It2, It4, It6 : toutes les mesures (docs/mesures.md), dernière mesure de chaque requête dans chaque état
 rapport_mesures() {
   remplacer_bloc docs/mesures.md mesures "$(
-    requete_md "SELECT code AS requete, etat, temps_ms AS \"temps (ms, 2e exécution)\", blocs_lus AS \"blocs lus\",
+    requete_md "SELECT code AS requete, etat, temps_ms AS \"exécution (ms)\",
+                       coalesce(planification_ms::text, '—') AS \"planification (ms)\", blocs_lus AS \"blocs lus\",
                        coalesce(regexp_replace(index_utilises, '(feu_[0-9]{4}_geom_idx, )*feu_[0-9]{4}_geom_idx',
                                                'feu_AAAA_geom_idx (chaque partition)'), '—') AS index,
                        volume, machine, to_char(mesure_le, 'YYYY-MM-DD') AS date

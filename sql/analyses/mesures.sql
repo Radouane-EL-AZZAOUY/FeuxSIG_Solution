@@ -5,7 +5,7 @@
 
 CREATE TABLE IF NOT EXISTS analyses.mesure (
   id_mesure      SERIAL PRIMARY KEY,
-  code           TEXT NOT NULL,             -- R1, R2, R3, P1…
+  code           TEXT NOT NULL,             -- R1 à R4, P1, S1
   etat           TEXT NOT NULL,             -- sans index, avec index, après CLUSTER…
   temps_ms       NUMERIC NOT NULL,          -- seconde exécution
   temps_1_ms     NUMERIC,                   -- première exécution (cache froid)
@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS analyses.mesure (
   mesure_le      TIMESTAMPTZ NOT NULL DEFAULT now(),
   plan           JSONB);
 
+-- Temps de planification (choix du plan par l'optimiseur), distinct du temps d'exécution du plan choisi.
+-- Ajouté après coup : les bases déjà construites reçoivent la colonne, les anciennes mesures la laissent vide.
+ALTER TABLE analyses.mesure ADD COLUMN IF NOT EXISTS planification_ms NUMERIC;   -- seconde exécution
+
 -- Nombre de lignes de chaque table, en clair : « feuxsig.feu 41 230 · feuxsig.foret 1 204 »
 CREATE OR REPLACE FUNCTION analyses.volume(p_tables text[])
 RETURNS text LANGUAGE plpgsql STABLE AS $$
@@ -31,6 +35,31 @@ BEGIN
   RETURN array_to_string(morceaux, ' · ');
 END $$;
 
+-- Range physiquement les lignes d'une table dans l'ordre d'un de ses index : 'spatial' (index GiST, CLUSTER de It6)
+-- ou 'insertion' (clé primaire, ordre de chargement). Une table partitionnée est rangée partition par partition :
+-- CLUSTER sur la table partitionnée elle-même est refusé dans une transaction. Renvoie le nombre de tables rangées.
+CREATE OR REPLACE FUNCTION analyses.ranger(p_table regclass, p_ordre text)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE f record; n integer := 0;
+BEGIN
+  IF p_ordre NOT IN ('spatial', 'insertion') THEN
+    RAISE EXCEPTION 'ordre inconnu : % (attendu : spatial ou insertion)', p_ordre;
+  END IF;
+  FOR f IN
+    SELECT t.relid::regclass AS feuille, i.relname AS index
+    FROM (SELECT relid FROM pg_partition_tree(p_table) WHERE isleaf          -- partitions d'une table partitionnée
+          UNION SELECT oid FROM pg_class WHERE oid = p_table AND relkind = 'r') t   -- ou la table elle-même
+    JOIN pg_index x ON x.indrelid = t.relid
+    JOIN pg_class i ON i.oid = x.indexrelid
+    JOIN pg_am a ON a.oid = i.relam
+    WHERE CASE p_ordre WHEN 'spatial' THEN a.amname = 'gist' ELSE x.indisprimary END
+  LOOP
+    EXECUTE format('CLUSTER %s USING %I', f.feuille, f.index);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END $$;
+
 -- Mesure d'une requête : deux exécutions, la seconde retenue
 CREATE OR REPLACE FUNCTION analyses.mesurer(p_code text, p_etat text, p_requete text, p_volume text DEFAULT NULL)
 RETURNS analyses.mesure LANGUAGE plpgsql AS $$
@@ -41,11 +70,12 @@ DECLARE
 BEGIN
   EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_requete INTO premier;
   EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_requete INTO second;
-  INSERT INTO analyses.mesure (code, etat, temps_ms, temps_1_ms, blocs_lus, blocs_disque,
+  INSERT INTO analyses.mesure (code, etat, temps_ms, temps_1_ms, planification_ms, blocs_lus, blocs_disque,
                               noeuds, index_utilises, tables_lues, volume, machine, plan)
   VALUES (p_code, p_etat,
           round((second -> 0 ->> 'Execution Time')::numeric, 1),
           round((premier::jsonb -> 0 ->> 'Execution Time')::numeric, 1),
+          round((second -> 0 ->> 'Planning Time')::numeric, 2),
           (second -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint
             + (second -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint,
           (second -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint,
@@ -76,7 +106,14 @@ INSERT INTO analyses.requete_repere (code, libelle, tables, requete) VALUES
   SELECT d.id_douar, c.id_caserne, ST_Distance(d.geom, c.geom) AS dist_m
   FROM feuxsig.douar d
   CROSS JOIN LATERAL (SELECT id_caserne, geom FROM feuxsig.caserne
-                      ORDER BY geom <-> d.geom LIMIT 1) c $q$)
+                      ORDER BY geom <-> d.geom LIMIT 1) c $q$),
+-- R4 : même recherche KNN que R3, mais sur une table assez grande pour que l'index serve.
+-- caserne n'a que quelques lignes (R3 reste en Seq Scan) ; douar en a un millier.
+('R4', 'douar le plus proche de chaque détection (KNN <->)', '{feuxsig.feu, feuxsig.douar}', $q$
+  SELECT f.id_feu, d.id_douar, ST_Distance(f.geom, d.geom) AS dist_m
+  FROM feuxsig.feu f
+  CROSS JOIN LATERAL (SELECT id_douar, geom FROM feuxsig.douar
+                      ORDER BY geom <-> f.geom LIMIT 1) d $q$)
 ON CONFLICT (code) DO UPDATE SET libelle = EXCLUDED.libelle, tables = EXCLUDED.tables, requete = EXCLUDED.requete;
 
 CREATE OR REPLACE FUNCTION analyses.mesurer_reperes(p_etat text)
