@@ -30,7 +30,7 @@ flowchart TB
   Q{"Que voulez-vous faire ?"}
   Q -->|"vérifier que le code marche,<br/>sans rien télécharger"| A["Parcours A · Jeu d'essai<br/>quelques minutes, base Docker seule"]
   Q -->|"refaire tout le projet<br/>sur les vraies données"| B["Parcours B · Données réelles<br/>≈ 2 h dont 1 h de téléchargements"]
-  Q -->|"montrer le résultat final,<br/>préparer la démo"| C["Parcours C · Restaurer la sauvegarde<br/>≈ 15 min avec le fichier de 609 Mo"]
+  Q -->|"montrer le résultat final,<br/>préparer la démo"| C["Parcours C · Restaurer la sauvegarde<br/>≈ 15 min avec le fichier de 498 Mo"]
   A --> I["Installation commune · section 3"]
   B --> I
   C --> I
@@ -49,7 +49,7 @@ flowchart TB
 | | A · Jeu d'essai | B · Données réelles | C · Sauvegarde finale |
 | --- | --- | --- | --- |
 | Pour qui | vérifier le code, corriger un script | reproduire tout le projet | le binôme, la démo, le jury |
-| Téléchargements | images Docker seulement | ≈ 1,8 Go de données + images | le fichier `feuxsig_final.dump` (609 Mo), transmis à part |
+| Téléchargements | images Docker seulement | ≈ 1,8 Go de données + images | le fichier `feuxsig_final.dump` (498 Mo), transmis à part |
 | Durée | 1 à 5 min (après les images Docker) | ≈ 1 h de téléchargements + ≈ 45 min de calcul | ≈ 15 min |
 | Espace disque | ≈ 2 Go (≈ 15 Go avec Sedona et Kafka) | ≈ 20 Go | ≈ 6 Go |
 | Résultat | base `feuxsig_essai`, données synthétiques | base `feuxsig`, province de Larache | base `feuxsig` identique à celle du poste 1 |
@@ -221,7 +221,7 @@ Le fichier `sauvegardes/feuxsig_final.dump` produit par la dernière commande es
 
 ## 6. Parcours C · Restaurer la base finale
 
-Le fichier `feuxsig_final.dump` (609 Mo) n'est pas dans Git : il se transmet à part (clé USB, Drive). La version à jour a été produite le 3 décembre 2026 ; elle contient les deux casernes.
+Le fichier `feuxsig_final.dump` (498 Mo) n'est pas dans Git : il se transmet à part (clé USB, Drive). La version à jour a été produite le 7 décembre 2026 ; elle contient les deux casernes, la requête repère R4, les routes dans les zones détectées et la mesure S1 corrigée. Une sauvegarde plus ancienne ferait échouer les contrôles ajoutés depuis : la régénérer avec `scripts/tester_sauvegarde.sh feuxsig_final`.
 
 ```bash
 mkdir -p sauvegardes
