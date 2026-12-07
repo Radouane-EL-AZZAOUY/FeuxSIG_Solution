@@ -7,54 +7,69 @@ Le modèle reprend celui du cahier des charges, avec un seul changement : `point
 classDiagram
   direction LR
   class Province {
+    <<FeatureType>>
     id_province : serial
     nom : text
-    geom : MultiPolygon
+    «GeometryProperty» geom : MultiPolygon
   }
   class ZoneEtude {
+    <<FeatureType>>
     marge_m : real
-    geom : MultiPolygon
+    «GeometryProperty» geom : MultiPolygon
   }
   class Commune {
+    <<FeatureType>>
     id_commune : serial
     nom : text
     population_2014 : int
-    geom : MultiPolygon
+    «GeometryProperty» geom : MultiPolygon
   }
   class Douar {
+    <<FeatureType>>
     id_douar : serial
     nom : text
     type_lieu : text
-    geom : Point
+    «GeometryProperty» geom : Point
   }
   class Foret {
+    <<FeatureType>>
     id_foret : serial
     type_vegetation : text
-    geom : MultiPolygon
+    «GeometryProperty» geom : MultiPolygon
   }
   class Route {
+    <<FeatureType>>
     id_route : serial
     type_route : text
-    geom : MultiLineString
+    «GeometryProperty» geom : MultiLineString
   }
   class Caserne {
+    <<FeatureType>>
     id_caserne : serial
     source : osm | manuel
     reference : text
-    geom : Point
+    «GeometryProperty» geom : Point
   }
   class PlanEau {
+    <<FeatureType>>
     id_plan_eau : serial
     type : text
     surface_m2 : real
-    geom : MultiPolygon
+    «GeometryProperty» geom : MultiPolygon
   }
   class Feu {
+    <<FeatureType>>
     id_feu : bigserial
     date_acq : date
     heure_acq : time
     satellite, confiance, frp
-    geom : Point
+    «GeometryProperty» geom : Point
+  }
+  class ZoneDetectee {
+    <<FeatureType>>
+    annee : int
+    surface_ha : real
+    «GeometryProperty» geom : MultiPolygon
   }
   class Alerte {
     distance_m : real
@@ -62,11 +77,29 @@ classDiagram
     produit_le : timestamptz
   }
   Province "1" -- "0..*" Commune : contient
-  Province "1" -- "1" ZoneEtude : tampon de 10 km
   Commune "1" -- "0..*" Douar : contient
   Feu "1" -- "0..*" Alerte : déclenche
   Douar "1" -- "0..*" Alerte : concerne
+  ZoneEtude "1" .. "1" Province : «SpatialRelationship» contains, tampon de 10 km
+  Feu "0..*" .. "0..*" Foret : «SpatialRelationship» within
+  Feu "0..*" .. "0..*" Douar : «SpatialRelationship» dwithin 2 km
+  Douar "0..*" .. "1" Caserne : «SpatialRelationship» nearest (KNN)
+  Route "0..*" .. "0..*" ZoneDetectee : «SpatialRelationship» crosses
 ```
+
+**Stéréotypes GeoUML (ISO 19100).** `«FeatureType»` marque une entité géographique : la classe devient une table qui porte une géométrie. `«GeometryProperty»` marque cette géométrie : l'attribut devient une colonne de type précis dans le système 32629, par exemple `geom GEOMETRY(Point, 32629)`. `Alerte` n'a pas de géométrie : ce n'est pas une entité géographique, mais l'association qui enregistre une relation spatiale entre un feu et un douar.
+
+**Relations logiques et relations spatiales.** Les relations logiques, en trait plein, disent comment les objets sont liés par leur rôle : elles deviennent des clés étrangères. Les relations spatiales `«SpatialRelationship»`, en pointillés, disent comment les objets sont liés par leur position : une fonction PostGIS les calcule.
+
+| Relation spatiale | Fonction PostGIS | Où elle est calculée |
+| --- | --- | --- |
+| la zone d'étude contient la province (`contains`) | `ST_Buffer(geom, 10000)` | `sql/02_transformer.sql` |
+| un feu est dans une forêt (`within`) | `ST_Within` | vue `analyses.feux_par_foret` (F3), requête repère R1 |
+| un feu est à moins de 2 km d'un douar (`dwithin`) | `ST_DWithin` | `feuxsig.enregistrer_detection` (It5) ; chaque couple est enregistré dans `Alerte` |
+| la caserne la plus proche d'un douar (`nearest`) | `ORDER BY geom <-> d.geom LIMIT 1` (KNN) | table `analyses.douar_exposition` (F5), R3 ; de même pour la forêt, le plan d'eau et la route les plus proches |
+| une route traverse une zone détectée (`crosses`) | `ST_Crosses`, matrice DE-9IM par `ST_Relate` | vue `analyses.routes_coupees` (F3) ; la longueur dans la zone (`ST_Length` de `ST_Intersection`) est dans `analyses.routes_dans_zones` |
+
+Les deux relations logiques « contient » viennent elles aussi de la géométrie, mais elles sont calculées une seule fois puis stockées en clé étrangère : la commune d'un douar par `ST_Within`, la province d'une commune par `ST_Within` de son `ST_PointOnSurface`. `ZoneDetectee` est une entité dérivée, rangée dans le schéma `analyses` (`analyses.zones_detectees`) : pour chaque année, l'union des tampons de 187 m autour des détections.
 
 | Table | Géométrie | Source | Règle |
 | --- | --- | --- | --- |

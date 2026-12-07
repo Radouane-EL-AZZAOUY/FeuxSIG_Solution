@@ -2,8 +2,8 @@
 -- Préalable : scripts/importer_firms_med.sh (brut.firms_med, brut.regions_med).
 SELECT set_config('feuxsig.machine', :'machine', false) AS machine \gset
 
-ALTER TABLE brut.firms_med ADD COLUMN IF NOT EXISTS geom geometry(Point, 4326);
-UPDATE brut.firms_med SET geom = ST_SetSRID(ST_MakePoint(longitude, latitude), 4326) WHERE geom IS NULL;
+-- La géométrie des points est calculée à l'import (colonne générée de brut.firms_med) : aucun UPDATE ici, sinon l'index
+-- créé juste après dans la même transaction serait ignoré par l'optimiseur (indcheckxmin). Contrôle It4 : S1 l'utilise.
 CREATE INDEX IF NOT EXISTS firms_med_geom_gist ON brut.firms_med USING GIST (geom);
 CREATE INDEX IF NOT EXISTS regions_med_geom_gist ON brut.regions_med USING GIST (geom);
 ANALYZE brut.firms_med, brut.regions_med;

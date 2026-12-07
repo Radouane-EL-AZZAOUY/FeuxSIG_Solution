@@ -43,7 +43,7 @@ etapes_it1() {
   sql 03_qualite.sql
 }
 
-# Les mesures avant / après index (analyses/r1_r3_mesures.sql) sont une étape à part : elles suppriment
+# Les mesures avant / après index (analyses/mesures_index.sql) sont une étape à part : elles suppriment
 # puis recréent les index, et R1 sans index peut durer plusieurs minutes sur les données réelles.
 etapes_it2() {
   sql analyses/mesures.sql
@@ -76,7 +76,7 @@ etapes_it6() {
   sql optimisation/tuiles.sql             # fonctions MVT publiées par pg_tileserv
   relancer_si_actif tuiles                # pg_tileserv ne lit le catalogue des couches qu'au démarrage
   sql optimisation/partitions.sql         # mesure P1 : élagage des partitions
-  sql optimisation/cluster.sql            # CLUSTER, puis R1 à R3 remesurées
+  sql optimisation/cluster.sql            # CLUSTER, puis R1 à R4 remesurées
 }
 
 # --- Moteur

@@ -3,7 +3,9 @@
 SELECT set_config('feuxsig.machine', :'machine', false) AS machine \gset
 
 DROP TABLE IF EXISTS analyses.feu_plat;
-CREATE TABLE analyses.feu_plat AS SELECT * FROM feuxsig.feu;
+-- Copie dans l'ordre de chargement : après CLUSTER (cluster.sql), feu est rangée dans l'ordre spatial et une copie
+-- dans cet ordre disperserait l'été 2022 sur plus de blocs ; la mesure doit se rejouer à l'identique.
+CREATE TABLE analyses.feu_plat AS SELECT * FROM feuxsig.feu ORDER BY id_feu;
 CREATE INDEX feu_plat_geom_gist ON analyses.feu_plat USING GIST (geom);
 CREATE INDEX feu_plat_date_idx ON analyses.feu_plat (date_acq);
 ANALYZE analyses.feu_plat;

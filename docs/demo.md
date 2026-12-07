@@ -63,6 +63,6 @@ Répétition technique du 2026-12-03 (`scripts/repeter_demo.sh`), base feuxsig :
 
 ## Questions probables
 
-- Pourquoi 32629 ? UTM 29 N couvre le nord du Maroc : distances et surfaces en mètres, sans déformation notable sur la province.
-- Pourquoi Sedona n'est-il pas plus rapide ? Une seule machine : le coût fixe de Spark n'est pas amorti (voir `docs/mesures.md`).
+- Pourquoi 32629 ? UTM 29 N couvre le nord du Maroc : distances et surfaces en mètres, sans déformation notable sur la province (0,08 % au plus d'écart avec `geography`, voir `docs/mesures.md`).
+- Pourquoi Sedona n'est-il pas plus rapide ? Une seule machine : la diffusion ne bat PostGIS indexé que d'un facteur 1,8, et le partitionnement spatial est plus lent que PostGIS, car le coût fixe de Spark (redistribution, sérialisation) n'est pas amorti sans cluster (voir `docs/mesures.md`).
 - Que se passe-t-il si le consommateur tombe ? L'offset n'est validé qu'après la transaction ; au redémarrage il relit, et `ON CONFLICT` évite tout doublon (essai : `scripts/tester_flux.sh`).
