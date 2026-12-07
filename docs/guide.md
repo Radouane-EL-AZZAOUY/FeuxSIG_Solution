@@ -145,7 +145,7 @@ flowchart TB
   D0 -.-> C4
   C4 --> C5["6 · profil temps-reel, .venv<br/>construire_base.sh it5, tester_flux.sh · ≈ 3 min"]
   C5 --> C6["7 · profil web<br/>construire_base.sh it6, generer_qgis.sh"]
-  C6 --> V["8 · verifier.sh<br/>44 critères"]
+  C6 --> V["8 · verifier.sh<br/>45 critères"]
   classDef src fill:#eef2f7,stroke:#64748b,color:#1e293b
   classDef analyses fill:#dbeafe,stroke:#1d4ed8,color:#1e293b
   classDef ok fill:#ecfccb,stroke:#4d7c0f,color:#1e293b
@@ -212,7 +212,7 @@ docker compose --profile web up -d               # pg_tileserv : http://localhos
 scripts/construire_base.sh it6                   # carte vectorisée, fonctions de tuiles, partitions, CLUSTER
 scripts/configurer_service_pg.sh                 # service PostgreSQL « feuxsig » pour QGIS (une fois par poste)
 scripts/generer_qgis.sh                          # projet QGIS, styles et cartes du rapport, avec le Python de QGIS
-scripts/verifier.sh                              # les 44 critères
+scripts/verifier.sh                              # les 45 critères
 scripts/rapporter.sh qualite mesures validation sedona latence   # documents de docs/ régénérés depuis la base
 scripts/tester_sauvegarde.sh feuxsig_final       # sauvegarde finale, restaurée et comparée : 3 min 30 s
 ```
@@ -227,7 +227,7 @@ Le fichier `feuxsig_final.dump` (609 Mo) n'est pas dans Git : il se transmet à 
 mkdir -p sauvegardes
 # copier feuxsig_final.dump dans sauvegardes/
 scripts/restaurer.sh feuxsig_final feuxsig --remplacer    # 1 min 15 s ; remplace la base feuxsig (vide après l'installation)
-scripts/verifier.sh it1 it2 it3 it4 it5                   # 31 contrôles OK, sans démarrer Sedona ni Kafka
+scripts/verifier.sh it1 it2 it3 it4 it5                   # 32 contrôles OK, sans démarrer Sedona ni Kafka
 ```
 
 > ⚠️ `--remplacer` supprime la base `feuxsig` existante. Sur un poste neuf, elle est vide ; sur le poste 1, ne pas lancer cette commande sans raison.
@@ -348,7 +348,7 @@ Tant que le port est public, toute personne qui a le lien voit la carte : retire
 
 | Commande | Ce qu'elle vérifie | Résultat attendu |
 | --- | --- | --- |
-| `scripts/verifier.sh` | les 44 critères d'acceptation de It0 à It6 | `44 contrôle(s) OK, 0 en échec` |
+| `scripts/verifier.sh` | les 45 critères d'acceptation de It0 à It6 | `45 contrôle(s) OK, 0 en échec` |
 | `scripts/verifier.sh it3` | une seule itération | les contrôles de It3 |
 | `(cd kafka && ../.venv/Scripts/python -m pytest -q)` | le code Python du flux | `31 passed` |
 | `scripts/tester_sauvegarde.sh it3` | une sauvegarde se restaure à l'identique | « restauration conforme » |

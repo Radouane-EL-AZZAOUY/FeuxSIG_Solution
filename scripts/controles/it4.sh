@@ -19,6 +19,10 @@ controle_vrai   'Couche H reconstruite depuis Sedona : même répartition qu It3
   "SELECT h_identique FROM analyses.coherence_sedona ORDER BY id DESC LIMIT 1"
 controle_vrai   'Comparaison : jointure mesurée dans PostGIS seul' \
   "SELECT count(*) > 0 FROM analyses.mesure_derniere WHERE code = 'S1'"
+# « PostGIS indexé » doit vraiment passer par l'index des points : un index créé dans la même transaction qu'un UPDATE
+# de sa colonne est ignoré (indcheckxmin), et la jointure retombe sur un plan trois fois plus lent.
+controle_vrai   'Comparaison : S1 passe par l index GiST des détections (firms_med_geom_gist)' \
+  "SELECT coalesce(index_utilises, '') LIKE '%firms_med_geom_gist%' FROM analyses.mesure_derniere WHERE code = 'S1'"
 afficher        'PostGIS indexé (ms) / meilleure stratégie Sedona (s)' \
   "SELECT (SELECT temps_ms FROM analyses.mesure_derniere WHERE code = 'S1' LIMIT 1) || ' ms / '
           || (SELECT min(secondes) FROM analyses.sedona_strategies) || ' s'"

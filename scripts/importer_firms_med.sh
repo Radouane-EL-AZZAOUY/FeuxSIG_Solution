@@ -10,10 +10,16 @@ shopt -s nullglob
 fichiers=("$dossier"/firms_med/*.csv)
 [ ${#fichiers[@]} -gt 0 ] || erreur "aucun CSV dans $dossier/firms_med : scripts/telecharger_donnees.sh firms_med"
 
-requete 'DROP TABLE IF EXISTS brut.firms_med; CREATE TABLE brut.firms_med (LIKE brut.firms)' > /dev/null
+# Géométrie calculée au chargement (colonne générée) et non par un UPDATE ensuite : un UPDATE de 6,9 millions de lignes
+# suivi de CREATE INDEX dans la même transaction (bigdata/postgis_comparaison.sql) rend l'index inutilisable jusqu'à la
+# fin de la transaction (indcheckxmin), et S1 était alors mesurée sans l'index des points (62,8 s au lieu de 20 s).
+requete 'DROP TABLE IF EXISTS brut.firms_med;
+         CREATE TABLE brut.firms_med (LIKE brut.firms,
+           geom geometry(Point, 4326) GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)) STORED)' > /dev/null
 for f in "${fichiers[@]}"; do
   importer_csv brut.firms_med "$f"
 done
+requete 'VACUUM (ANALYZE) brut.firms_med'   # après un chargement en masse : statistiques et carte de visibilité à jour
 
 # Régions : depuis le CSV WKT déjà préparé pour Spark (mêmes polygones des deux côtés)
 gdal ogr2ogr -f PostgreSQL "$(connexion_ogr)" -overwrite -nln brut.regions_med -nlt PROMOTE_TO_MULTI \

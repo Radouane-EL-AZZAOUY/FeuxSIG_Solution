@@ -746,9 +746,9 @@ flowchart TB
 | Sedona, diffusion des régions | 10,9 | `BroadcastIndexJoin` |
 | Sedona, Quad-Tree | 127,3 | `RangeJoin` |
 | Sedona, KDB-Tree | 159,9 | `RangeJoin` |
-| PostGIS seul, index GiST (S1) | 62,8 | Nested Loop + Index Scan |
+| PostGIS seul, index GiST (S1) | 19,7 | Nested Loop + Index Scan |
 
-Les trois stratégies donnent le même total (6 851 127 détections jointes). La diffusion gagne parce que les régions tiennent en mémoire : chaque tâche les reçoit et parcourt ses points sans échange, sur les 12 fils du poste. Le partitionnement spatial paie la redistribution des points sans rien gagner sur une seule machine ; il devient utile sur un cluster ou quand le côté « polygones » est trop lourd pour être copié. Lecture complète dans [mesures.md](mesures.md#sedona-contre-postgis-it4).
+Les trois stratégies donnent le même total (6 851 127 détections jointes). La diffusion gagne parce que les régions tiennent en mémoire : chaque tâche les reçoit et parcourt ses points sans échange, sur les 12 fils du poste ; elle bat PostGIS seul d'un facteur 1,8, qui exécute la jointure dans un seul processus. Le partitionnement spatial paie la redistribution des points sans rien gagner sur une seule machine ; il devient utile sur un cluster ou quand le côté « polygones » est trop lourd pour être copié. Lecture complète dans [mesures.md](mesures.md#sedona-contre-postgis-it4).
 
 ## 9. It5 · Temps réel avec Kafka
 
@@ -977,7 +977,7 @@ flowchart LR
 
 ## 11. Vérification et qualité
 
-> **En bref.** Rien n'est déclaré « fait » sans contrôle automatique : 44 critères d'acceptation, 31 tests unitaires, un jeu d'essai qui rejoue toute la chaîne en 3 minutes, une sauvegarde restaurée et comparée, la page web contrôlée dans un vrai navigateur, le projet QGIS ouvert sur une base restaurée.
+> **En bref.** Rien n'est déclaré « fait » sans contrôle automatique : 45 critères d'acceptation, 31 tests unitaires, un jeu d'essai qui rejoue toute la chaîne en 3 minutes, une sauvegarde restaurée et comparée, la page web contrôlée dans un vrai navigateur, le projet QGIS ouvert sur une base restaurée.
 
 ![Chaîne de vérification](images/verification.png)
 
@@ -1011,10 +1011,10 @@ flowchart TB
 | It1 | 7 | une province, 0 géométrie invalide, une ligne par année de 2012 à 2025, relancer l'import n'ajoute rien |
 | It2 | 8 | R1, R2 et R4 (KNN) passent par un index GiST après indexation, un douar à l'intérieur d'une forêt est à 0 m, chaque route coupée a une longueur dans sa zone |
 | It3 | 5 | P, V et H alignés, classes 1 à 4 seulement, 3 pixels recalculés à la main |
-| It4 | 6 | trois stratégies, même total ; même récurrence que It3 ; reprojection identique à moins de 1 cm |
+| It4 | 7 | trois stratégies, même total ; même récurrence que It3 ; reprojection identique à moins de 1 cm ; S1 passe par l'index des points |
 | It5 | 5 | aucune alerte manquante, mêmes nombres avec arrêt brutal, 95e centile sous 5 minutes |
 | It6 | 6 | élagage des partitions, tuile non vide, projet QGIS ouvert, page web sans erreur |
-| **Total** | **44** | `scripts/verifier.sh` |
+| **Total** | **45** | `scripts/verifier.sh` |
 
 Chaque contrôle est une ligne déclarative de `scripts/controles/itN.sh` (libellé, requête, valeur attendue), exécutée par le même moteur [`verifier.sh`](../scripts/verifier.sh).
 

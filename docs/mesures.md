@@ -11,7 +11,7 @@ Chaque temps est la seconde de deux exécutions, prise dans `EXPLAIN (ANALYZE, B
 
 ## Requêtes repères et optimisations
 
-R1 à R4 sont mesurées sans index puis avec index GiST en It2 (`scripts/executer_sql.sh analyses/mesures_index.sql`), puis après `CLUSTER` en It6 ; P1 compare la table partitionnée à une copie non partitionnée (It6) ; S1 est la jointure du bassin méditerranéen dans PostGIS seul (It4). Les deux temps viennent de la seconde exécution : la planification est le temps que l'optimiseur met à choisir le plan, l'exécution celui du plan choisi. S1 a été mesurée avant l'enregistrement du temps de planification.
+R1 à R4 sont mesurées sans index puis avec index GiST en It2 (`scripts/executer_sql.sh analyses/mesures_index.sql`), puis après `CLUSTER` en It6 ; P1 compare la table partitionnée à une copie non partitionnée (It6) ; S1 est la jointure du bassin méditerranéen dans PostGIS seul (It4). Les deux temps viennent de la seconde exécution : la planification est le temps que l'optimiseur met à choisir le plan, l'exécution celui du plan choisi.
 
 Avant de mesurer, `mesures_index.sql` remet `feu`, `douar` et `foret` dans l'ordre de chargement (`analyses.ranger`, sur la clé primaire). Sans cela, rejouer les mesures après It6 profiterait du rangement spatial de `CLUSTER`, dont l'effet disparaîtrait du tableau.
 
@@ -32,7 +32,7 @@ Avant de mesurer, `mesures_index.sql` remet `feu`, `douar` et `foret` dans l'ord
 | R4 | sans index | 1769.1 | 0.31 | 51900 | — | feuxsig.feu 3456 · feuxsig.douar 1075 | AMD Ryzen 5 5600U, 23 Go | 2026-12-07 |
 | R4 | avec index | 74.3 | 0.46 | 13534 | douar_geom_gist | feuxsig.feu 3456 · feuxsig.douar 1075 | AMD Ryzen 5 5600U, 23 Go | 2026-12-07 |
 | R4 | après CLUSTER | 73.5 | 0.29 | 11545 | douar_geom_gist | feuxsig.feu 3456 · feuxsig.douar 1075 | AMD Ryzen 5 5600U, 23 Go | 2026-12-07 |
-| S1 | PostGIS indexé | 62840.3 | — | 26096898 | regions_med_geom_gist | brut.firms_med 6892056 · brut.regions_med 879 | AMD Ryzen 5 5600U, 23 Go | 2026-11-30 |
+| S1 | PostGIS indexé | 19663.3 | 1.10 | 11366995 | firms_med_geom_gist | brut.firms_med 6892056 · brut.regions_med 879 | AMD Ryzen 5 5600U, 23 Go | 2026-12-07 |
 
 | requete | libelle |
 | --- | --- |
@@ -78,14 +78,15 @@ La même jointure points × régions, sur la même archive, dans Sedona (trois s
 
 | moteur | temps (s, 2e exécution) | volume | machine |
 | --- | --- | --- | --- |
-| PostGIS indexé | 62.84 | brut.firms_med 6892056 · brut.regions_med 879 | AMD Ryzen 5 5600U, 23 Go |
+| PostGIS indexé | 19.66 | brut.firms_med 6892056 · brut.regions_med 879 | AMD Ryzen 5 5600U, 23 Go |
 <!-- /auto:sedona -->
 
 Lecture des mesures sur l'archive réelle (6,9 millions de détections, 879 régions, un poste à 12 fils) :
 
-- **Diffusion des régions** : la plus rapide, et de loin. Les 879 polygones tiennent en mémoire ; chaque tâche les reçoit avec leur index et parcourt sa part des points sans aucun échange entre tâches. Sedona y bat PostGIS indexé d'un facteur 5,8, parce que Spark occupe les 12 fils là où la jointure PostGIS n'utilise que quelques processus parallèles.
-- **KDB-Tree et Quad-Tree** : 12 à 15 fois plus lents que la diffusion. Le partitionnement spatial redistribue les 6,9 millions de points entre partitions (shuffle) puis duplique les régions qui chevauchent plusieurs cellules ; sur un seul poste, ce coût n'achète rien. Il devient rentable quand les polygones sont trop nombreux ou trop lourds pour être diffusés, ou sur un cluster où chaque exécuteur garde ses partitions en mémoire.
+- **Diffusion des régions** : la plus rapide, et de loin. Les 879 polygones tiennent en mémoire ; chaque tâche les reçoit avec leur index et parcourt sa part des points sans aucun échange entre tâches. Sedona y bat PostGIS indexé d'un facteur 1,8 (10,9 s contre 19,7 s) : Spark répartit les points sur les 12 fils, alors que PostGIS exécute la jointure dans un seul processus, une recherche dans l'index des points pour chacune des 879 régions.
+- **KDB-Tree et Quad-Tree** : 12 à 15 fois plus lents que la diffusion, et plus lents que PostGIS seul. Le partitionnement spatial redistribue les 6,9 millions de points entre partitions (shuffle) puis duplique les régions qui chevauchent plusieurs cellules ; sur un seul poste, ce coût n'achète rien. Il devient rentable quand les polygones sont trop nombreux ou trop lourds pour être diffusés, ou sur un cluster où chaque exécuteur garde ses partitions en mémoire.
 - **Conclusion** : la bonne stratégie dépend du côté le plus petit de la jointure ; l'optimiseur de Sedona choisit seul la diffusion sous son seuil (`sedona.join.autoBroadcastJoinThreshold`), que le notebook désactive pour comparer.
+- **Correctif de S1** : la première mesure (62,8 s) passait sans l'index des points. La chaîne remplissait la géométrie par un `UPDATE` des 6,9 millions de lignes, puis créait l'index dans la même transaction : PostgreSQL marque alors l'index `indcheckxmin` et l'ignore jusqu'à la fin de la transaction. L'optimiseur parcourait donc tous les points et cherchait la région de chacun dans l'index des régions, 6,9 millions de recherches, au lieu de 879. La géométrie est maintenant calculée à l'import (colonne générée), la table est nettoyée (`VACUUM ANALYZE`, 848 Mo au lieu de 1 478 Mo), et un contrôle It4 vérifie que S1 passe par `firms_med_geom_gist`. Même requête, même résultat, trois fois moins de temps : seul le plan a changé.
 
 ## Latence du temps réel (It5)
 

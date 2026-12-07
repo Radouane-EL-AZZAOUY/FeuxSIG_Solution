@@ -1,6 +1,6 @@
 # FeuxSIG — rapport de projet
 
-Projet du module de données spatiales (ILISI3, FSTM), province de Larache. Tous les chiffres viennent de la chaîne rejouée sur les données réelles (machine : AMD Ryzen 5 5600U, 23 Go, Docker 11 Go) ; ils sont régénérés depuis la base dans [mesures.md](../mesures.md), [qualite.md](../qualite.md) et [validation.md](../validation.md). Les 44 critères d'acceptation des itérations It0 à It6 sont atteints (`scripts/verifier.sh`).
+Projet du module de données spatiales (ILISI3, FSTM), province de Larache. Tous les chiffres viennent de la chaîne rejouée sur les données réelles (machine : AMD Ryzen 5 5600U, 23 Go, Docker 11 Go) ; ils sont régénérés depuis la base dans [mesures.md](../mesures.md), [qualite.md](../qualite.md) et [validation.md](../validation.md). Les 45 critères d'acceptation des itérations It0 à It6 sont atteints (`scripts/verifier.sh`).
 
 ## 1. Contexte et objectif
 
@@ -84,9 +84,9 @@ La carte est recalculée sans 2022, puis confrontée aux 954 feux de 2022 situé
 | Sedona, diffusion des régions | 10,9 | `BroadcastIndexJoin` |
 | Sedona, Quad-Tree | 127,3 | `RangeJoin` |
 | Sedona, KDB-Tree | 159,9 | `RangeJoin` |
-| PostGIS indexé | 62,8 | Nested Loop + Index Scan |
+| PostGIS indexé | 19,7 | Nested Loop + Index Scan |
 
-Jointure des 6,9 millions de détections avec les 879 régions Natural Earth, seconde exécution. Les trois stratégies donnent le même total (6 851 127 détections jointes). La diffusion gagne : les régions tiennent en mémoire, chaque tâche les reçoit avec leur index et Spark occupe les 12 fils, d'où un facteur 5,8 sur PostGIS. Le partitionnement spatial paie la redistribution de 6,9 millions de points sans rien y gagner sur un seul poste ; il ne devient utile que sur un cluster ou avec des polygones trop lourds à diffuser. La récurrence par cellule de 1 km calculée par Sedona et renvoyée par JDBC est identique, cellule par cellule (1 234 cellules), à celle de PostGIS, et la couche H reconstruite depuis Sedona donne la même carte.
+Jointure des 6,9 millions de détections avec les 879 régions Natural Earth, seconde exécution. Les trois stratégies donnent le même total (6 851 127 détections jointes). La diffusion gagne : les régions tiennent en mémoire, chaque tâche les reçoit avec leur index et Spark occupe les 12 fils, d'où un facteur 1,8 sur PostGIS, qui exécute la jointure dans un seul processus. Une première mesure de PostGIS (62,8 s) passait sans l'index des points : créé dans la même transaction que l'`UPDATE` qui remplissait la géométrie, il était ignoré par l'optimiseur ; la géométrie est désormais calculée à l'import, et un contrôle vérifie le plan. Le partitionnement spatial paie la redistribution de 6,9 millions de points sans rien y gagner sur un seul poste ; il ne devient utile que sur un cluster ou avec des polygones trop lourds à diffuser. La récurrence par cellule de 1 km calculée par Sedona et renvoyée par JDBC est identique, cellule par cellule (1 234 cellules), à celle de PostGIS, et la couche H reconstruite depuis Sedona donne la même carte.
 
 ## 9. Temps réel avec Kafka
 
